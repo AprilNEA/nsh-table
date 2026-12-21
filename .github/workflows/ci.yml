@@ -2,8 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -13,7 +17,9 @@ jobs:
     name: Format, Clippy & Test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -24,14 +30,14 @@ jobs:
 
       - name: Test nsh-table-core (default & serde)
         run: |
-          cargo test -p nsh-table-core
-          cargo test -p nsh-table-core --features serde
-          cargo run -p nsh-table-core --example fleet_hosts
+          cargo test --locked -p nsh-table-core
+          cargo test --locked -p nsh-table-core --features serde
+          cargo run --locked -p nsh-table-core --example fleet_hosts
 
       - name: Test workspace (default & serde)
         run: |
-          cargo test --workspace
-          cargo test --workspace --features serde
+          cargo test --locked --workspace
+          cargo test --locked --workspace --features serde
 
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
