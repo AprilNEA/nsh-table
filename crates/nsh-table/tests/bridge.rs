@@ -168,3 +168,59 @@ fn event_helpers_sync_sort_resize_move_and_modifier_row_press() {
     assert!(!out3.selection_changed);
     assert_eq!(state.selection.len(), 3);
 }
+
+#[test]
+fn client_pages_only_advertise_the_rows_on_that_page() {
+    let schema = node_schema();
+    let rows = sample_nodes();
+    for (page_index, count) in [(0, 2), (1, 1), (usize::MAX, 1)] {
+        let state = TableState {
+            pagination: Some(PaginationState {
+                page_index,
+                page_size: 2,
+            }),
+            ..TableState::default()
+        };
+        let snapshot = evaluate(&schema, &rows, &state, ProcessingMode::Client);
+        let binding = bind_data_table(&schema, &rows, &state, &snapshot);
+        assert_eq!(snapshot.filtered_rows, 3);
+        assert_eq!(binding.data_start, 0);
+        assert_eq!(binding.row_count, count);
+        assert_eq!(binding.data.len(), count as usize);
+    }
+}
+
+#[test]
+fn manual_windows_keep_the_server_total_and_ignore_presses_on_unloaded_rows() {
+    let schema = node_schema();
+    let rows = sample_nodes();
+    let mut state = TableState {
+        pagination: Some(PaginationState::new(1)),
+        ..TableState::default()
+    };
+    for data_start in [0, 240] {
+        let mode = ProcessingMode::Manual {
+            total_rows: 1000,
+            data_start,
+        };
+        let snapshot = evaluate(&schema, &rows, &state, mode);
+        let binding = bind_data_table(&schema, &rows, &state, &snapshot);
+        assert_eq!(binding.row_count, 1000);
+        assert_eq!(binding.data_start as usize, data_start);
+        let mut press = DataTablePress::default();
+        press.control = true;
+        press.row = binding.data_start + 1;
+        assert_eq!(
+            apply_row_press(&mut state, &snapshot, &press)
+                .unwrap()
+                .row_id,
+            "n-2"
+        );
+        for row in [binding.data_start.wrapping_sub(1), binding.data_start + 3] {
+            press.row = row;
+            let before = state.clone();
+            assert!(apply_row_press(&mut state, &snapshot, &press).is_none());
+            assert_eq!(state, before);
+        }
+    }
+}

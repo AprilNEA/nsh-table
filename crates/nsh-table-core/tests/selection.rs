@@ -33,3 +33,16 @@ fn retain_existing_prunes_deleted_ids_and_stale_anchor() {
     assert!(sel.is_selected("h-1"));
     assert!(!sel.is_selected("h-2"));
 }
+
+#[test]
+fn header_state_depends_on_visible_membership_not_total_selection_count() {
+    let mut selection = RowSelectionState::new();
+    assert_eq!(selection.header_state(&["a"]), CheckState::Unchecked);
+    selection.set("a", true);
+    assert_eq!(selection.header_state::<&str>(&[]), CheckState::Unchecked);
+    assert_eq!(selection.header_state(&["b", "c"]), CheckState::Unchecked);
+    assert_eq!(selection.header_state(&["a"]), CheckState::Checked);
+    for ids in [["a", "b"], ["b", "a"]] {
+        assert_eq!(selection.header_state(&ids), CheckState::Indeterminate);
+    }
+}

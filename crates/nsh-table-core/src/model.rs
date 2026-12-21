@@ -52,8 +52,9 @@ impl PaginationState {
         }
     }
 
-    /// Clamps `page_index` into the valid range for `total_rows`.
+    /// Normalizes a restored page size and clamps the index to the last page.
     pub fn clamp(&mut self, total_rows: usize) {
+        self.page_size = self.page_size.max(1);
         let last = self.page_count(total_rows).saturating_sub(1);
         if self.page_index > last {
             self.page_index = last;
@@ -99,6 +100,9 @@ pub struct TableSnapshot {
     pub total_rows: usize,
     /// Rows matching active filters before pagination slicing.
     pub filtered_rows: usize,
+    /// Logical scroll extent: this page's length in client mode, or the full
+    /// result count for a manually supplied window.
+    pub row_count: usize,
     /// Cross-filtered facets (populated in [`ProcessingMode::Client`]).
     pub facets: FacetMap,
     /// Tri-state header checkbox state for the currently visible rows.
@@ -107,6 +111,18 @@ pub struct TableSnapshot {
     pub empty_kind: EmptyKind,
     /// Starting row offset for virtualized / windowed renderers.
     pub data_start: usize,
+}
+
+impl TableSnapshot {
+    /// Resolves a logical row position to its domain ID. Unloaded rows of a
+    /// manual window have no ID, even if their position is inside `row_count`.
+    pub fn row_id_at(&self, row: usize) -> Option<&str> {
+        if row >= self.row_count {
+            return None;
+        }
+        let index = row.checked_sub(self.data_start)?;
+        self.visible_ids.get(index).map(String::as_str)
+    }
 }
 
 /// Evaluates `rows` against `schema`, `state`, and `mode`.
@@ -136,6 +152,7 @@ pub fn evaluate<T: 'static>(
                 visible_ids,
                 total_rows,
                 filtered_rows: total_rows,
+                row_count: total_rows,
                 facets: FacetMap::new(),
                 select_all_state,
                 empty_kind,
@@ -197,14 +214,14 @@ fn evaluate_client<T: 'static>(
         }
     }
 
-    let (visible_indices, data_start) = match state.pagination {
+    let visible_indices = match state.pagination {
         Some(mut page) => {
             page.clamp(filtered_rows);
             let start = page.page_index * page.page_size;
-            let end = (start + page.page_size).min(filtered_rows);
-            (matched[start.min(filtered_rows)..end].to_vec(), 0)
+            let end = start.saturating_add(page.page_size).min(filtered_rows);
+            matched[start..end].to_vec()
         }
-        None => (matched, 0),
+        None => matched,
     };
 
     let visible_ids: Vec<String> = visible_indices
@@ -221,6 +238,7 @@ fn evaluate_client<T: 'static>(
     };
 
     TableSnapshot {
+        row_count: visible_indices.len(),
         visible_indices,
         visible_ids,
         total_rows,
@@ -228,7 +246,7 @@ fn evaluate_client<T: 'static>(
         facets,
         select_all_state,
         empty_kind,
-        data_start,
+        data_start: 0,
     }
 }
 

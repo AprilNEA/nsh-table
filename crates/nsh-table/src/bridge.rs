@@ -7,8 +7,8 @@ use nsh_base::{
 };
 use nsh_core::{Points, prelude::SharedString};
 use nsh_table_core::{
-    ColumnAlign, ColumnPin, ResolvedColumnSpec, SortDirection, SortEntry, TableSchema,
-    TableSnapshot, TableState,
+    ColumnAlign, ColumnPin, ColumnPreferences, ResolvedColumnSpec, SortDirection, SortEntry,
+    TableSchema, TableSnapshot, TableState,
 };
 
 /// Bundle of `nsh_base::DataTable` inputs derived from one schema, state, and snapshot.
@@ -17,8 +17,8 @@ pub struct DataTableBinding {
     ///
     /// When `controlled-column-order` is enabled, columns remain in schema definition
     /// order so column indices stay stable while [`Self::column_order`] drives display
-    /// order. Otherwise columns are emitted in user preference order so column reordering
-    /// works on published `nsh-base 0.10`.
+    /// order. Otherwise the preference order is used at mount time; `nsh-base`
+    /// 0.10.1 retains its own order for surviving keys after mount.
     pub columns: Vec<DataTableColumn>,
     /// Complete model column order (including hidden columns).
     pub column_order: Vec<SharedString>,
@@ -26,7 +26,7 @@ pub struct DataTableBinding {
     pub data: DataTableRows,
     /// Primary sort indicator ready for `DataTable::sort`.
     pub sort: Option<DataTableSort>,
-    /// Total matched row count ready for `DataTable::row_count`.
+    /// Logical scroll extent, not the total number of client-side matches.
     pub row_count: u32,
     /// Starting data row offset ready for `DataTable::data_start`.
     pub data_start: u32,
@@ -102,45 +102,62 @@ pub fn from_data_table_sort(sort: &DataTableSort) -> SortEntry {
     }
 }
 
-/// Builds a complete [`DataTableBinding`] ready to pass into `nsh_base::data_table()`.
-///
-/// Populates [`DataTableRows`] in column-major order for fast native rendering.
+pub(crate) fn native_columns<T: 'static>(
+    schema: &TableSchema<T>,
+    prefs: &ColumnPreferences,
+) -> Vec<DataTableColumn> {
+    #[cfg(feature = "controlled-column-order")]
+    let resolved = schema.resolved_columns(&schema.reconcile_preferences(prefs));
+    #[cfg(not(feature = "controlled-column-order"))]
+    let resolved = schema.ordered_columns(prefs);
+    resolved.iter().map(to_data_table_column).collect()
+}
+
+pub(crate) fn native_rows<T: 'static>(
+    schema: &TableSchema<T>,
+    rows: &[T],
+    indices: &[usize],
+) -> DataTableRows {
+    let mut data = DataTableRows::new(indices.len());
+    for col in schema.columns() {
+        let texts = indices
+            .iter()
+            .map(|&idx| col.cell_of(&rows[idx]).full_single_line());
+        data = data.texts(col.key.as_str(), texts);
+    }
+    data
+}
+
+// The native API uses u32. A result too large to address must not wrap to zero.
+pub(crate) fn native_count(value: usize) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+/// Builds a one-time [`DataTableBinding`] for a snapshot evaluated from these rows.
+/// For a mounted table that reacts to changes, use [`crate::ReactiveTable`].
 pub fn bind_data_table<T: 'static>(
     schema: &TableSchema<T>,
     rows: &[T],
     state: &TableState,
     snapshot: &TableSnapshot,
 ) -> DataTableBinding {
-    let reconciled = schema.reconcile_preferences(&state.columns);
-
-    #[cfg(feature = "controlled-column-order")]
-    let resolved = schema.resolved_columns(&reconciled);
+    let columns = native_columns(schema, &state.columns);
     #[cfg(not(feature = "controlled-column-order"))]
-    let resolved = schema.ordered_columns(&reconciled);
-
-    let columns: Vec<DataTableColumn> = resolved.iter().map(to_data_table_column).collect();
-    let column_order: Vec<SharedString> = reconciled
+    let column_order = columns.iter().map(|col| col.key.clone()).collect();
+    #[cfg(feature = "controlled-column-order")]
+    let column_order = schema
+        .reconcile_preferences(&state.columns)
         .order
-        .iter()
-        .map(|k| SharedString::from(k.clone()))
+        .into_iter()
+        .map(SharedString::from)
         .collect();
-
-    let mut data = DataTableRows::new(snapshot.visible_indices.len());
-    for col in schema.columns() {
-        let texts: Vec<String> = snapshot
-            .visible_indices
-            .iter()
-            .map(|&idx| col.cell_of(&rows[idx]).full_single_line())
-            .collect();
-        data = data.texts(col.key.as_str(), texts);
-    }
 
     DataTableBinding {
         columns,
         column_order,
-        data,
+        data: native_rows(schema, rows, &snapshot.visible_indices),
         sort: to_data_table_sort(state),
-        row_count: snapshot.filtered_rows as u32,
-        data_start: snapshot.data_start as u32,
+        row_count: native_count(snapshot.row_count),
+        data_start: native_count(snapshot.data_start),
     }
 }

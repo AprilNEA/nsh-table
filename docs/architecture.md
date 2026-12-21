@@ -1,45 +1,38 @@
 # Architecture
 
-## Three-Layer Separation
+## Rust API design
 
-`nsh-table` separates tabular UIs into three layers with strict one-way dependencies:
+Start with the call site in a Rust application. A caller should be able to tell from the signature what the table borrows, what it owns, and what it can change.
 
-```text
-┌─────────────────────────────────────────────────────────────────────────┐
-│ Layer 3: Presentation (App `src/ui/` or Community Theme Library)        │
-│ FilterChips, SelectionBar, Inspector Sheet, Column Chooser, Narrow Card │
-└───────────────────────────────────┬─────────────────────────────────────┘
-                                    │ consumes schema, facets, snapshot
-┌───────────────────────────────────▼─────────────────────────────────────┐
-│ Layer 2: Brain (`nsh-table` / `nsh-table-core`)                         │
-│ • TableSchema<T> (single source of truth)                               │
-│ • ColumnPreferences (schema-evolution-safe order/visibility/widths)     │
-│ • SortingState (single & multi-column + natural_cmp)                    │
-│ • FilterState + cross-filtered FacetMap                                 │
-│ • RowSelectionState (domain IDs, Shift range, tri-state header)         │
-│ • ProcessingMode::Client vs ProcessingMode::Manual                      │
-│ • DataTableBinding + event sync helpers for nsh-base::DataTable         │
-└───────────────────────────────────┬─────────────────────────────────────┘
-                                    │ binds columns, rows, sort, events
-┌───────────────────────────────────▼─────────────────────────────────────┐
-│ Layer 1: Canvas (`longbridge/nsh` — `nsh-base::DataTable`)              │
-│ 2D virtualized grid, native text cells, fixed columns, drag resize/move │
-└─────────────────────────────────────────────────────────────────────────┘
-```
+- **Use the application's row type.** `TableSchema<T>` takes accessors over `&T`. Each `ColumnDef<T>` describes a column, its filters, and its detail field. The caller does not need a second row model.
+- **Borrow inputs for queries.** `evaluate` takes a schema, a row slice, and table state by reference. Its `TableSnapshot` contains indices and stable IDs, not copies of the rows. Use indices to read the current slice and IDs to preserve selection across queries.
+- **Make processing explicit.** `ProcessingMode::Client` filters, sorts, and paginates locally. `ProcessingMode::Manual { total_rows, data_start }` preserves the server's order and describes which rows are loaded.
+- **Keep mutation visible.** `ReactiveTable` reads a `ReadSignal<Vec<T>>` and updates a `Signal<TableState>`. The application owns both signals and decides when to fetch data or save preferences.
 
-## Design Lineage
+## Crate boundaries
 
-Each subsystem distills a proven idea without copying web/DOM assumptions:
+`nsh-table-core` implements the schema, queries, selection, and column preferences without UI dependencies. The optional `serde` feature supports serialization.
 
-- **OpenStatus `data-table-filters`**: one `TableSchema<T>` drives table columns, filter field descriptors (`filter_fields`), live cross-filtered counts/bounds (`FacetMap`), and detail-sheet projections (`detail_fields`).
-- **TanStack Table v9**: table state (`TableState`) is completely decoupled from row processing (`ProcessingMode::Client` vs `ProcessingMode::Manual`), so server-paged tables pay zero client-side sorting or faceting cost.
-- **Ant Design Table**: shared `ColumnDefaults`, explicit multi-column sort priorities, and stable row-ID selection that survives re-sorting, filtering, and paging.
-- **Fleet Console**: schema-evolution-safe `ColumnPreferences::reconcile` (preserving hidden-column anchors and the `>= 1 visible column` invariant), allocation-free `natural_cmp`, and single-line text flattening (`flatten_single_line`).
+`nsh-table` re-exports the core and connects it to the [native DataTable](https://nsh.dev/elements/data-table.md). Use `ReactiveTable` for a mounted table or `bind_data_table` for a single snapshot. The NSH engine and test driver are dev-dependencies only. The application supplies styling, filter controls, and detail views.
 
-## Crate Boundaries
+## What updates a mounted table?
 
-- `crates/nsh-table-core`: Zero UI dependencies. Compiles in under a second and runs anywhere Rust runs (tests, servers, CLIs, WASM, desktop/mobile apps).
-- `crates/nsh-table`: Thin adapter over `nsh-base::DataTable` and `nsh-core`. Maps `TableSchema` + `TableState` + `TableSnapshot` into `DataTableBinding` and maps `DataTableEvent` payloads back into `TableState`.
+Build the table once. The schema stays fixed for the lifetime of the binding. Pass an `Rc<TableSchema<T>>` when other UI also needs to read filter fields or row details.
+
+- **Query:** only rows, filters, sorting, pagination, and processing mode affect the row model. Selection and layout edits do not repeat the query or format cells. Native data also observes the rows directly because cell text can change without IDs or order changing.
+- **Selection:** the native table owns keyboard focus and single-row navigation. A click or Enter calls `on_activate` with the current row ID. Cmd/Ctrl and Shift update multi-selection. `TableView::toggle_all_visible` changes the loaded page without clearing off-page selections. Presses on unloaded rows do nothing.
+- **Layout:** the native grid owns an active drag. The adapter records widths without replacing column definitions on each drag step, which would cancel the gesture. Visibility changes refresh the definitions.
+
+On NSH 0.10.1, saved widths and column order apply at mount. Users can drag columns, but changing the order in application state does not reorder an already mounted table. The `controlled-column-order` feature requires an NSH build with [controlled column order](https://github.com/longbridge/nsh/pull/7140).
+
+## Pagination and server windows
+
+`filtered_rows` is the result size for the pager. `row_count` is the logical scroll extent. For a 21-row result with 10 rows per page:
+
+- The last client page has `row_count = 1`. Position `0` refers to the last result.
+- A server window starting at `20` has `row_count = 21` and `data_start = 20`. Position `20` refers to the first loaded row.
+
+`TableSnapshot::row_id_at` handles both conventions. Native counts and offsets saturate at `u32::MAX`; the core uses `usize`. When loading a server window, update the rows and processing mode in one `batch` so the offset always matches the data. See the [interaction tests](../crates/nsh-table/tests/reactive.rs) for both modes.
 
 ## Roadmap
 

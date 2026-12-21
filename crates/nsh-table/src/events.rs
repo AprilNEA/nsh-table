@@ -33,9 +33,11 @@ pub fn apply_column_move<T: 'static>(
     event: &DataTableColumnMove,
 ) {
     let visible_keys: Vec<String> = event.order.iter().map(|k| k.to_string()).collect();
+    let descriptors = schema.descriptors();
+    state.columns = state.columns.reconcile(&descriptors);
     state
         .columns
-        .apply_visible_order(&visible_keys, &schema.descriptors());
+        .apply_visible_order(&visible_keys, &descriptors);
 }
 
 /// Maps a `DataTable` `on_row_press` event onto stable domain row identity and
@@ -50,9 +52,7 @@ pub fn apply_row_press(
     snapshot: &TableSnapshot,
     press: &DataTablePress,
 ) -> Option<RowPressOutcome> {
-    let row = press.row as usize;
-    let local_idx = row.checked_sub(snapshot.data_start)?;
-    let row_id = snapshot.visible_ids.get(local_idx)?.clone();
+    let row_id = snapshot.row_id_at(press.row as usize)?.to_owned();
 
     let selection_changed = if press.shift {
         state.selection.select_range(&snapshot.visible_ids, &row_id);

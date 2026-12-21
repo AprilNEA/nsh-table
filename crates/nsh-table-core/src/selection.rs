@@ -110,19 +110,22 @@ impl RowSelectionState {
 
     /// Computes tri-state checkbox status over the currently visible row IDs.
     pub fn header_state<S: AsRef<str>>(&self, visible_ids: &[S]) -> CheckState {
-        if visible_ids.is_empty() {
+        if self.selected.is_empty() {
             return CheckState::Unchecked;
         }
-        let checked = visible_ids
+        let Some((first, rest)) = visible_ids.split_first() else {
+            return CheckState::Unchecked;
+        };
+        let checked = self.is_selected(first.as_ref());
+        if rest
             .iter()
-            .filter(|id| self.selected.contains(id.as_ref()))
-            .count();
-        if checked == 0 {
-            CheckState::Unchecked
-        } else if checked == visible_ids.len() {
+            .any(|id| self.is_selected(id.as_ref()) != checked)
+        {
+            CheckState::Indeterminate
+        } else if checked {
             CheckState::Checked
         } else {
-            CheckState::Indeterminate
+            CheckState::Unchecked
         }
     }
 
