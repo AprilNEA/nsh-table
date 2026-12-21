@@ -1,0 +1,170 @@
+//! Integration tests for the `nsh-base::DataTable` bridge and event sync helpers.
+
+use nsh_base::{DataTableColumnMove, DataTablePress, DataTableSort, DataTableSortDirection};
+use nsh_core::{Points, prelude::SharedString};
+use nsh_table::*;
+
+#[derive(Clone)]
+struct Node {
+    id: &'static str,
+    name: &'static str,
+    region: &'static str,
+    cpu: f64,
+    kernel: &'static str,
+}
+
+fn node_schema() -> TableSchema<Node> {
+    TableSchema::builder(|n: &Node| n.id.to_owned())
+        .column(col::mono("name", "Node", |n: &Node| n.name.to_owned()).pin_left())
+        .column(col::text("region", "Region", |n: &Node| {
+            n.region.to_owned()
+        }))
+        .column(col::mono("kernel", "Kernel", |n: &Node| n.kernel.to_owned()).hidden())
+        .column(col::number(
+            "cpu",
+            "CPU",
+            |n: &Node| Some(n.cpu),
+            |v| format!("{v:.0}%"),
+        ))
+        .build()
+}
+
+fn sample_nodes() -> Vec<Node> {
+    vec![
+        Node {
+            id: "n-10",
+            name: "node-10",
+            region: "us-east",
+            cpu: 40.0,
+            kernel: "6.8",
+        },
+        Node {
+            id: "n-2",
+            name: "node-2",
+            region: "eu-west",
+            cpu: 75.0,
+            kernel: "6.8",
+        },
+        Node {
+            id: "n-3",
+            name: "node-3",
+            region: "ap-sg",
+            cpu: 15.0,
+            kernel: "6.6",
+        },
+    ]
+}
+
+#[test]
+fn bridge_produces_columns_order_rows_and_sort_for_nsh_base() {
+    let schema = node_schema();
+    let rows = sample_nodes();
+    let mut state = TableState {
+        columns: schema.default_preferences(),
+        ..TableState::default()
+    };
+    assert!(state.columns.move_by(&schema.descriptors(), "cpu", -2));
+    state.sorting.toggle("name", false);
+
+    let snap = evaluate(&schema, &rows, &state, ProcessingMode::Client);
+    let binding = bind_data_table(&schema, &rows, &state, &snap);
+
+    assert_eq!(binding.columns.len(), 4);
+    assert_eq!(
+        binding
+            .column_order
+            .iter()
+            .map(|s| s.as_str())
+            .collect::<Vec<_>>(),
+        vec!["name", "cpu", "region", "kernel"]
+    );
+
+    #[cfg(feature = "controlled-column-order")]
+    {
+        // Schema order kept stable while `column_order` drives display order.
+        assert_eq!(binding.columns[0].key, "name");
+        assert_eq!(binding.columns[2].key, "kernel");
+        assert!(binding.columns[2].hidden);
+    }
+    #[cfg(not(feature = "controlled-column-order"))]
+    {
+        // Columns emitted in display order for published nsh-base 0.10.
+        assert_eq!(binding.columns[0].key, "name");
+        assert_eq!(binding.columns[1].key, "cpu");
+        assert_eq!(binding.columns[2].key, "region");
+        assert_eq!(binding.columns[3].key, "kernel");
+        assert!(binding.columns[3].hidden);
+    }
+
+    assert_eq!(binding.row_count, 3);
+    assert_eq!(binding.data_start, 0);
+
+    let sort = binding.sort.as_ref().expect("primary sort present");
+    assert_eq!(sort.key, "name");
+    assert_eq!(sort.direction, DataTableSortDirection::Ascending);
+    assert_eq!(from_data_table_sort(sort), SortEntry::asc("name"));
+    assert_eq!(binding.data.len(), 3);
+
+    // Compile-time check that `DataTableBinding::into_element` targets `nsh_base::DataTableElement`.
+    let _builder: fn(DataTableBinding) -> nsh_base::DataTableElement =
+        DataTableBinding::into_element;
+}
+
+#[test]
+fn event_helpers_sync_sort_resize_move_and_modifier_row_press() {
+    let schema = node_schema();
+    let rows = sample_nodes();
+    let mut state = TableState {
+        columns: schema.default_preferences(),
+        ..TableState::default()
+    };
+
+    // 1. Sort change from DataTable.
+    let mut dt_sort = DataTableSort::default();
+    dt_sort.key = SharedString::from("cpu");
+    dt_sort.direction = DataTableSortDirection::Descending;
+    apply_sort_change(&mut state, Some(&dt_sort));
+    assert_eq!(state.sorting.primary(), Some(&SortEntry::desc("cpu")));
+
+    // 2. Column resize from DataTable.
+    apply_column_resize(&mut state, &SharedString::from("cpu"), Points(144.0));
+    assert_eq!(state.columns.widths.get("cpu"), Some(&144.0));
+
+    // 3. Column move preserves hidden `kernel` anchor.
+    let mut move_ev = DataTableColumnMove::default();
+    move_ev.key = SharedString::from("cpu");
+    move_ev.order = vec![
+        SharedString::from("name"),
+        SharedString::from("cpu"),
+        SharedString::from("region"),
+    ];
+    apply_column_move(&mut state, &schema, &move_ev);
+    assert_eq!(state.columns.order, vec!["name", "cpu", "kernel", "region"]);
+
+    // 4. Modifier row presses map to domain IDs (sorted by CPU desc: n-2, n-10, n-3).
+    let snap = evaluate(&schema, &rows, &state, ProcessingMode::Client);
+    assert_eq!(snap.visible_ids, vec!["n-2", "n-10", "n-3"]);
+
+    let mut cmd_press = DataTablePress::default();
+    cmd_press.row = 0;
+    cmd_press.platform = true;
+    let out1 = apply_row_press(&mut state, &snap, &cmd_press).unwrap();
+    assert_eq!(out1.row_id, "n-2");
+    assert!(out1.selection_changed);
+
+    let mut shift_press = DataTablePress::default();
+    shift_press.row = 2;
+    shift_press.shift = true;
+    let out2 = apply_row_press(&mut state, &snap, &shift_press).unwrap();
+    assert_eq!(out2.row_id, "n-3");
+    assert!(out2.selection_changed);
+    assert_eq!(state.selection.len(), 3);
+
+    // Plain click returns row_id without mutating multi-row selection.
+    let mut plain_press = DataTablePress::default();
+    plain_press.row = 1;
+    let out3 = apply_row_press(&mut state, &snap, &plain_press).unwrap();
+    assert_eq!(out3.row_id, "n-10");
+    assert!(!out3.selection_changed);
+    assert_eq!(state.selection.len(), 3);
+}

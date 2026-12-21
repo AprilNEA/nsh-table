@@ -1,0 +1,24 @@
+[package]
+name = "nsh-table-core"
+description = "Zero-dependency pure-Rust headless DataTable engine and declarative TableSchema."
+version.workspace = true
+edition.workspace = true
+rust-version = "1.88"
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+serde = ["dep:serde"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

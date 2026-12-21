@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/nsh-table-core",
+    "crates/nsh-table",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/AprilNEA/nsh-table"
+readme = "README.md"
+keywords = ["nsh", "native-shell", "table", "datatable", "headless"]
+categories = ["gui", "data-structures"]
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unreachable_pub = "deny"
+private_interfaces = "deny"
+
+[workspace.dependencies]
+nsh-table-core = { version = "0.1.0", path = "crates/nsh-table-core" }
+nsh-base = { version = "0.10", default-features = false }
+nsh-core = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

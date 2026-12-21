@@ -1,0 +1,25 @@
+[package]
+name = "nsh-table"
+description = "Headless DataTable engine, declarative TableSchema, and nsh-base::DataTable adapter for Native Shell."
+version.workspace = true
+edition.workspace = true
+rust-version = "1.97"
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+serde = ["nsh-table-core/serde"]
+# Enables controlled `DataTable::column_order` binding (requires longbridge/nsh#7140).
+controlled-column-order = []
+
+[dependencies]
+nsh-table-core.workspace = true
+nsh-base.workspace = true
+nsh-core.workspace = true
