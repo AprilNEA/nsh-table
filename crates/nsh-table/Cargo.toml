@@ -19,7 +19,8 @@ workspace = true
 [features]
 default = []
 serde = ["nsh-table-core/serde"]
-# Enables controlled `DataTable::column_order` binding (requires longbridge/nsh#7140).
+# Tracks live column order through `columns` (runtime requires longbridge/nsh#7140).
+# Both feature modes compile with nsh-base 0.10.1; it only seeds order at mount.
 controlled-column-order = []
 
 [dependencies]

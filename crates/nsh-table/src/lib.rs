@@ -53,8 +53,11 @@
 //! # Features
 //!
 //! `serde` enables serialization of state, queries, and saved views. The
-//! `controlled-column-order` feature requires a [compatible NSH build](https://github.com/longbridge/nsh/pull/7140);
-//! leave it off with `nsh-base` 0.10.1. Both features are off by default.
+//! `controlled-column-order` feature tracks preference order in the native
+//! `columns` key sequence. It compiles with `nsh-base` 0.10.1, but live reorder
+//! and reset require an NSH build containing [#7140](https://github.com/longbridge/nsh/pull/7140).
+//! That change is merged; it does not add a `column_order` prop. On 0.10.1,
+//! saved order seeds mount only. Both features are off by default.
 //!
 //! See the [runnable NSH workflow](https://github.com/AprilNEA/nsh-table/blob/master/crates/nsh-table/examples/fleet_workflow.rs)
 //! for selection, view restoration, edits, and server windows on one grid.

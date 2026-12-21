@@ -79,22 +79,12 @@ fn bridge_produces_columns_order_rows_and_sort_for_nsh_base() {
         vec!["name", "cpu", "region", "kernel"]
     );
 
-    #[cfg(feature = "controlled-column-order")]
-    {
-        // Schema order kept stable while `column_order` drives display order.
-        assert_eq!(binding.columns[0].key, "name");
-        assert_eq!(binding.columns[2].key, "kernel");
-        assert!(binding.columns[2].hidden);
-    }
-    #[cfg(not(feature = "controlled-column-order"))]
-    {
-        // Columns emitted in display order for published nsh-base 0.10.
-        assert_eq!(binding.columns[0].key, "name");
-        assert_eq!(binding.columns[1].key, "cpu");
-        assert_eq!(binding.columns[2].key, "region");
-        assert_eq!(binding.columns[3].key, "kernel");
-        assert!(binding.columns[3].hidden);
-    }
+    // Both feature modes encode order in the native definition key sequence.
+    assert_eq!(binding.columns[0].key, "name");
+    assert_eq!(binding.columns[1].key, "cpu");
+    assert_eq!(binding.columns[2].key, "region");
+    assert_eq!(binding.columns[3].key, "kernel");
+    assert!(binding.columns[3].hidden);
 
     assert_eq!(binding.row_count, 3);
     assert_eq!(binding.data_start, 0);
@@ -223,4 +213,46 @@ fn manual_windows_keep_the_server_total_and_ignore_presses_on_unloaded_rows() {
             assert_eq!(state, before);
         }
     }
+}
+
+#[test]
+fn full_move_order_preserves_the_native_hidden_position_and_widths() {
+    let schema = node_schema();
+    let mut state = TableState {
+        columns: schema.default_preferences(),
+        ..TableState::default()
+    };
+    state.columns.set_width("kernel", 180.0);
+    let mut event = DataTableColumnMove::default();
+    event.key = SharedString::from("cpu");
+    // Unlike a visible-only move, the hidden column now precedes CPU.
+    event.order = ["name", "kernel", "cpu", "region"]
+        .into_iter()
+        .map(SharedString::from)
+        .collect();
+    apply_column_move(&mut state, &schema, &event);
+    assert_eq!(state.columns.order, ["name", "kernel", "cpu", "region"]);
+    assert_eq!(state.columns.widths.get("kernel"), Some(&180.0));
+    assert!(!state.columns.is_visible("kernel"));
+    let before = state.clone();
+    apply_column_move(&mut state, &schema, &event);
+    assert_eq!(state, before, "writeback is idempotent");
+    state.columns.set_visible("kernel", true);
+    assert_eq!(
+        state.columns.visible_order(),
+        ["name", "kernel", "cpu", "region"]
+    );
+}
+
+#[test]
+fn full_move_order_reconciles_stale_duplicate_keys_and_pin_zones() {
+    let schema = node_schema();
+    let mut state = TableState::default();
+    let mut event = DataTableColumnMove::default();
+    event.order = ["kernel", "deleted", "cpu", "cpu", "name"]
+        .into_iter()
+        .map(SharedString::from)
+        .collect();
+    apply_column_move(&mut state, &schema, &event);
+    assert_eq!(state.columns.order, ["name", "kernel", "cpu", "region"]);
 }

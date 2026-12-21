@@ -14,13 +14,13 @@ use nsh_table_core::{
 /// Bundle of `nsh_base::DataTable` inputs derived from one schema, state, and snapshot.
 pub struct DataTableBinding {
     /// Column definitions ready for `DataTable::columns`.
-    ///
-    /// When `controlled-column-order` is enabled, columns remain in schema definition
-    /// order so column indices stay stable while [`Self::column_order`] drives display
-    /// order. Otherwise the preference order is used at mount time; `nsh-base`
-    /// 0.10.1 retains its own order for surviving keys after mount.
+    /// Includes hidden columns in reconciled preference order. Reordering
+    /// these definitions is the order input supported by longbridge/nsh#7140.
+    /// Published nsh-base 0.10.1 only applies this order at mount.
     pub columns: Vec<DataTableColumn>,
     /// Complete model column order (including hidden columns).
+    /// Retained for public compatibility and inspection; there is no native
+    /// `column_order` prop. The order is already encoded in [`Self::columns`].
     pub column_order: Vec<SharedString>,
     /// Column-major row data ready for `DataTable::data`.
     pub data: DataTableRows,
@@ -36,17 +36,12 @@ impl DataTableBinding {
     /// Creates a configured [`nsh_base::DataTableElement`] inside a live NSH
     /// reactive runtime.
     pub fn into_element(self) -> nsh_base::DataTableElement {
-        let el = nsh_base::data_table()
+        nsh_base::data_table()
             .columns(self.columns)
             .data(self.data)
             .sort(self.sort)
             .row_count(Some(self.row_count))
-            .data_start(self.data_start);
-
-        #[cfg(feature = "controlled-column-order")]
-        let el = el.column_order(Some(self.column_order));
-
-        el
+            .data_start(self.data_start)
     }
 }
 
@@ -106,9 +101,6 @@ pub(crate) fn native_columns<T: 'static>(
     schema: &TableSchema<T>,
     prefs: &ColumnPreferences,
 ) -> Vec<DataTableColumn> {
-    #[cfg(feature = "controlled-column-order")]
-    let resolved = schema.resolved_columns(&schema.reconcile_preferences(prefs));
-    #[cfg(not(feature = "controlled-column-order"))]
     let resolved = schema.ordered_columns(prefs);
     resolved.iter().map(to_data_table_column).collect()
 }
@@ -142,15 +134,7 @@ pub fn bind_data_table<T: 'static>(
     snapshot: &TableSnapshot,
 ) -> DataTableBinding {
     let columns = native_columns(schema, &state.columns);
-    #[cfg(not(feature = "controlled-column-order"))]
     let column_order = columns.iter().map(|col| col.key.clone()).collect();
-    #[cfg(feature = "controlled-column-order")]
-    let column_order = schema
-        .reconcile_preferences(&state.columns)
-        .order
-        .into_iter()
-        .map(SharedString::from)
-        .collect();
 
     DataTableBinding {
         columns,

@@ -174,13 +174,19 @@ impl ReactiveTable {
             })
         };
 
-        // NSH 0.10 cancels a drag whenever its columns prop changes. Do not
-        // feed each resize back as a fresh column definition mid-gesture.
+        // A columns update cancels active native gestures. Track only layout
+        // intent, not widths (reported on every resize step) or query state.
         let visibility = computed(move || state.with(|s| s.columns.visibility.clone()));
+        #[cfg(feature = "controlled-column-order")]
+        let order = computed(move || state.with(|s| s.columns.order.clone()));
         let columns = {
             let schema = Rc::clone(&schema);
             move || {
                 visibility.with(|_| ());
+                // Sync drag writeback too: the native definition key sequence
+                // must match the last drag before a later external reset.
+                #[cfg(feature = "controlled-column-order")]
+                order.with(|_| ());
                 state.with_untracked(|s| native_columns(&schema, &s.columns))
             }
         };
@@ -205,20 +211,6 @@ impl ReactiveTable {
                     state.update(|s| apply_column_resize(s, key, *width));
                 }
             });
-        #[cfg(feature = "controlled-column-order")]
-        let element = {
-            let schema = Rc::clone(&schema);
-            element.column_order(move || {
-                let prefs = state.with(|s| schema.reconcile_preferences(&s.columns));
-                Some(
-                    prefs
-                        .order
-                        .into_iter()
-                        .map(nsh_core::prelude::SharedString::from)
-                        .collect(),
-                )
-            })
-        };
         let cells = CellSource::new(Rc::clone(&schema), rows);
         let element = element.on_column_move(move |event: &DataTableColumnMove| {
             state.update(|s| apply_column_move(s, &schema, event));

@@ -70,8 +70,8 @@ impl<T: 'static> TableSchema<T> {
     }
 
     /// Generates resolved column specs in **schema definition order** with
-    /// visibility and user-resized widths applied (paired with `prefs.order`
-    /// for controlled `column_order` renderers).
+    /// visibility and user-resized widths applied. For a renderer whose order
+    /// input is its definition key sequence, use [`Self::ordered_columns`].
     pub fn resolved_columns(&self, prefs: &ColumnPreferences) -> Vec<ResolvedColumnSpec> {
         self.columns
             .iter()
@@ -80,8 +80,8 @@ impl<T: 'static> TableSchema<T> {
     }
 
     /// Generates resolved column specs in **user display order** (`prefs.order`),
-    /// reconciled against this schema. Useful for renderers without a controlled
-    /// `columnOrder` prop, Column Chooser lists, narrow card views, and exports.
+    /// reconciled against this schema, hidden columns included. Useful for native
+    /// column definitions, Column Chooser lists, narrow card views, and exports.
     pub fn ordered_columns(&self, prefs: &ColumnPreferences) -> Vec<ResolvedColumnSpec> {
         let reconciled = self.reconcile_preferences(prefs);
         reconciled
