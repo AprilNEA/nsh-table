@@ -205,7 +205,8 @@ fn drag_resize_move_and_visibility_keep_the_native_grid_mounted() -> Result<(), 
     )?;
     app.wait_for("Width 210")?;
     app.drag("text:Team", point(px(-240.0), px(0.0)), Default::default())?;
-    app.wait_for("Order team/code/name")?;
+    // 0.10.1 reports visible keys; #7140 reports the full model order.
+    assert!(app.shows("Order team/code/name") || app.shows("Order team/name/code"));
     app.press_key("f8")?;
     app.wait_for("Code")?;
     app.wait_for("Width 210")?;
@@ -286,6 +287,7 @@ fn LargeResult() -> impl IntoElement {
         })
         .width(150.0),
     )
+    .column(col::text("code", "Code", |row: &u32| row.to_string()).width(100.0))
     .build();
     let rows = signal((0..10_000).collect::<Vec<u32>>());
     let state = signal(TableState::default());
@@ -310,7 +312,7 @@ fn LargeResult() -> impl IntoElement {
 }
 
 #[test]
-fn selection_and_resize_do_not_revisit_ten_thousand_rows() -> Result<(), String> {
+fn selection_resize_and_move_do_not_revisit_ten_thousand_rows() -> Result<(), String> {
     let mut app = start::<LargeResult>()?;
     app.wait_for("Item 0")?;
     app.press_key("f1")?;
@@ -324,6 +326,7 @@ fn selection_and_resize_do_not_revisit_ten_thousand_rows() -> Result<(), String>
         Default::default(),
     )?;
     app.wait_for("Selected 1 resized 1")?;
+    app.drag("text:Code", point(px(-240.0), px(0.0)), Default::default())?;
     app.press_key("f1")?;
     app.wait_for("Accesses 0")?;
     Ok(())

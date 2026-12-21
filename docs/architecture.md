@@ -38,7 +38,23 @@ Create the binding once. Share an `Rc<TableSchema<T>>` with other controls that 
 - **Requests:** read `table.view().query()` as an NSH memo. Sorting, filters and pagination change the query. Selection, layout and a newly received data batch do not. The local model also tracks the input rows and processing mode.
 - **Selection:** a click or Enter activates a row by ID. Cmd/Ctrl and Shift change business selection, independently of keyboard focus. `toggle_all_visible` affects only the loaded batch. `with_row_at` borrows one row's identity; `map_loaded_rows` visits the full loaded page or window, not just the viewport. Only `RowInfo::is_selected()` reads selection.
 - **Cells:** native text is the default. `render_cell` opts the entire table into NSH's custom path. It reads the column by key, not position, and supplies `CellInfo` with the original content and display preset. Return `None` for a single-line text fallback. Only visible custom cells need this extra accessor pass. Keep render callbacks pure; capture an owned ID for a later action.
-- **Layout:** the grid owns an active drag. The adapter records widths without replacing column definitions on each drag step. Visibility updates refresh definitions. On NSH 0.10.1 saved widths and order apply at mount; restoring order does not reorder an already mounted grid. `controlled-column-order` requires a compatible NSH build with [controlled column order](https://github.com/longbridge/nsh/pull/7140).
+- **Layout:** the grid owns an active drag. The adapter records widths without replacing column definitions on each resize step. Visibility updates refresh definitions. With `controlled-column-order`, reconciled order changes also refresh definitions, including drag writeback, without remounting the grid or re-evaluating rows. Width-only, selection, and query updates do not refresh definitions.
+
+### Column order compatibility
+
+Both feature modes compile with published NSH 0.10.1 and emit column definitions in reconciled preference order, including hidden columns. `DataTableBinding::column_order` remains public metadata for compatibility; it is not a native prop. The `controlled-column-order` feature name is retained, but the adapter never calls the draft `.column_order()` API.
+
+The merged [longbridge/nsh#7140](https://github.com/longbridge/nsh/pull/7140) uses the key sequence in `columns` as its order input. A changed sequence reorders within fixed zones, and widths follow keys. The same sequence preserves the user's drag order during other definition edits. Keeping definitions synchronized with drag writeback is essential: a later reset must change that sequence, even when resetting to the original schema order. Native definition indices can change after a reorder; resolve columns by key rather than retaining their old indices.
+
+On NSH 0.10.1, saved order seeds mount but does not live-reorder a mounted grid, even with the feature enabled. Leave the feature off on that release unless you specifically need order tracking; enabling it cannot backport native behavior. `on_column_move` accepts both 0.10.1's visible-only order (preserving hidden anchors) and #7140's full order (preserving the native hidden positions).
+
+The ordinary interaction suite runs on 0.10.1 in both feature modes. The two live-order tests in `tests/column_order.rs` are explicitly ignored because they require both #7140 and the header refresh fix in [longbridge/nsh#7217](https://github.com/longbridge/nsh/pull/7217). With #7140 alone, the model can be correct while a retained header still shows the old title or resize handle. After resolving all NSH dependencies to a compatible build, run them with:
+
+```sh
+cargo test -p nsh-table --features controlled-column-order --test column_order -- --ignored
+```
+
+They exercise native drag writeback, repeated reset, external order restoration, hide/show, widths by key, and retained grid identity. Do not run them against 0.10.1 as evidence of live-order support.
 
 ## Fleet column policies
 

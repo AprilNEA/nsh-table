@@ -26,18 +26,25 @@ pub fn apply_column_resize(state: &mut TableState, key: &SharedString, width: Po
 }
 
 /// Applies a `DataTable` `on_column_move` callback payload into `state.columns`,
-/// keeping hidden columns anchored in place.
+/// honoring the full model order from NSH #7140, hidden columns included.
+/// Older NSH versions report visible keys only; those keep hidden anchors.
 pub fn apply_column_move<T: 'static>(
     state: &mut TableState,
     schema: &TableSchema<T>,
     event: &DataTableColumnMove,
 ) {
-    let visible_keys: Vec<String> = event.order.iter().map(|k| k.to_string()).collect();
+    let keys: Vec<String> = event.order.iter().map(|k| k.to_string()).collect();
     let descriptors = schema.descriptors();
     state.columns = state.columns.reconcile(&descriptors);
-    state
-        .columns
-        .apply_visible_order(&visible_keys, &descriptors);
+    let includes_hidden = keys.iter().any(|key| !state.columns.is_visible(key));
+    if includes_hidden {
+        // Do not merge a complete order as visible-only: that duplicates or
+        // relocates hidden keys. Reconcile also sanitizes stale/duplicate keys.
+        state.columns.order = keys;
+        state.columns = state.columns.reconcile(&descriptors);
+    } else {
+        state.columns.apply_visible_order(&keys, &descriptors);
+    }
 }
 
 /// Maps a `DataTable` `on_row_press` event onto stable domain row identity and
