@@ -114,14 +114,26 @@ pub struct TableSnapshot {
 }
 
 impl TableSnapshot {
-    /// Resolves a logical row position to its domain ID. Unloaded rows of a
-    /// manual window have no ID, even if their position is inside `row_count`.
-    pub fn row_id_at(&self, row: usize) -> Option<&str> {
+    fn loaded_index(&self, row: usize) -> Option<usize> {
         if row >= self.row_count {
             return None;
         }
-        let index = row.checked_sub(self.data_start)?;
-        self.visible_ids.get(index).map(String::as_str)
+        row.checked_sub(self.data_start)
+    }
+
+    /// Resolves a logical position into the slice passed to [`evaluate`].
+    /// Client pages use page-local positions; manual windows use absolute ones.
+    /// Never retain this index across updates: retain the row ID instead.
+    pub fn source_index_at(&self, row: usize) -> Option<usize> {
+        self.visible_indices.get(self.loaded_index(row)?).copied()
+    }
+
+    /// Resolves a logical row position to its domain ID. Unloaded rows of a
+    /// manual window have no ID, even if their position is inside `row_count`.
+    pub fn row_id_at(&self, row: usize) -> Option<&str> {
+        self.visible_ids
+            .get(self.loaded_index(row)?)
+            .map(String::as_str)
     }
 }
 
@@ -137,6 +149,9 @@ pub fn evaluate<T: 'static>(
             total_rows,
             data_start,
         } => {
+            // A shrinking result can leave a stale tail in the supplied batch.
+            // It must not participate in select-all or row actions.
+            let rows = &rows[..rows.len().min(total_rows.saturating_sub(data_start))];
             let visible_indices: Vec<usize> = (0..rows.len()).collect();
             let visible_ids: Vec<String> = rows.iter().map(|r| schema.row_id_of(r)).collect();
             let select_all_state = state.selection.header_state(&visible_ids);

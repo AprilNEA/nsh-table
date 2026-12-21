@@ -125,6 +125,7 @@ pub struct ResolvedColumnSpec {
 pub(crate) type CellExtractor<T> = Arc<dyn Fn(&T) -> CellContent + Send + Sync>;
 pub(crate) type SortExtractor<T> = Arc<dyn Fn(&T) -> SortValue + Send + Sync>;
 pub(crate) type FilterExtractor<T> = Arc<dyn Fn(&T) -> FilterDatum + Send + Sync>;
+type CellEditor<T> = Arc<dyn Fn(&mut T, &str) -> Result<(), String> + Send + Sync>;
 
 /// Strongly-typed definition of a single table column.
 pub struct ColumnDef<T> {
@@ -169,6 +170,7 @@ pub struct ColumnDef<T> {
     cell: CellExtractor<T>,
     sort: Option<SortExtractor<T>>,
     filter: Option<(FilterKind, FilterExtractor<T>)>,
+    editor: Option<CellEditor<T>>,
 }
 
 impl<T: 'static> ColumnDef<T> {
@@ -201,6 +203,7 @@ impl<T: 'static> ColumnDef<T> {
             cell: Arc::new(cell),
             sort: None,
             filter: None,
+            editor: None,
         }
     }
 
@@ -208,6 +211,28 @@ impl<T: 'static> ColumnDef<T> {
     pub fn description(mut self, text: impl Into<String>) -> Self {
         self.description = Some(text.into());
         self
+    }
+
+    /// Enables editing with a parser and validator that mutates a staged row.
+    ///
+    /// Return `Err(message)` to reject the input. Columns are read-only by default.
+    /// The callback must preserve the row ID and avoid external side effects or
+    /// mutations through shared pointers; see [`crate::edit::commit_edits`].
+    pub fn editable_with(
+        mut self,
+        editor: impl Fn(&mut T, &str) -> Result<(), String> + Send + Sync + 'static,
+    ) -> Self {
+        self.editor = Some(Arc::new(editor));
+        self
+    }
+
+    /// Whether this column accepts cell edits. Does not require `T: Clone`.
+    pub fn is_editable(&self) -> bool {
+        self.editor.is_some()
+    }
+
+    pub(crate) fn edit_cell(&self, row: &mut T, value: &str) -> Result<(), String> {
+        self.editor.as_ref().expect("editor checked before staging")(row, value)
     }
 
     /// Sets preferred column width in points.

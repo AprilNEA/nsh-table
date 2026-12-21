@@ -1,15 +1,13 @@
 //! Exercise real NSH events on a retained table rather than calling event helpers.
 
-use nsh_core::{
-    Size,
-    platform::{Environment, Idiom, Os},
-    prelude::*,
-};
-use nsh_engine::EngineConfig;
+mod common;
+
+use common::start;
+use nsh_core::prelude::*;
 use nsh_table::{
     ColumnFacet, PaginationState, ProcessingMode, ReactiveTable, TableSchema, TableState, col,
 };
-use nsh_testing::{Headless, windowed_root};
+use nsh_testing::Headless;
 
 #[derive(Clone, PartialEq)]
 struct Item(u32, &'static str, &'static str);
@@ -28,23 +26,6 @@ fn schema() -> TableSchema<Item> {
                 .width(120.0),
         )
         .build()
-}
-
-fn start<C: Component<Props = ()>>() -> Result<Headless, String> {
-    let viewport = Size::new(px(640.0), px(420.0));
-    let mut app = Headless::start(EngineConfig {
-        viewport,
-        environment: Environment {
-            idiom: Idiom::Desktop,
-            os: Os::MacOs,
-            window: viewport,
-            ..Environment::default()
-        },
-        ..EngineConfig::new(windowed_root::<C>())
-    })
-    .map_err(|e| e.to_string())?;
-    app.first_render()?;
-    Ok(app)
 }
 
 #[component]

@@ -94,6 +94,34 @@ impl<T: 'static> TableSchema<T> {
             .collect()
     }
 
+    /// Borrows visible definitions in reconciled display order. Resolve the
+    /// list once per layout, then call [`ColumnDef::cell_of`] for each row to
+    /// get full values without looking up column keys or parsing display text.
+    /// Unlike [`Self::detail_fields`], this honors table visibility and uses
+    /// column titles rather than separate detail labels.
+    ///
+    /// ```
+    /// use nsh_table_core::{TableSchema, col};
+    /// let schema = TableSchema::builder(|r: &String| r.clone())
+    ///     .column(col::text("host", "Host", |r: &String| r.clone()))
+    ///     .build();
+    /// let columns = schema.visible_columns(&schema.default_preferences());
+    /// let row = String::from("worker-2");
+    /// let fields: Vec<_> = columns.iter()
+    ///     .map(|c| (c.title.as_str(), c.cell_of(&row).text))
+    ///     .collect();
+    /// assert_eq!(fields, [("Host", row)]);
+    /// ```
+    pub fn visible_columns(&self, prefs: &ColumnPreferences) -> Vec<&ColumnDef<T>> {
+        let reconciled = self.reconcile_preferences(prefs);
+        reconciled
+            .order
+            .iter()
+            .filter(|key| reconciled.is_visible(key))
+            .filter_map(|key| self.column(key))
+            .collect()
+    }
+
     /// Generates filter UI field descriptors directly from this schema.
     pub fn filter_fields(&self) -> Vec<FilterField> {
         self.columns

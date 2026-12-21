@@ -8,13 +8,14 @@ use nsh_base::{
 };
 use nsh_core::prelude::{Memo, Prop, ReadSignal, Signal, computed};
 use nsh_table_core::{
-    CheckState, EmptyKind, FacetMap, ProcessingMode, TableSchema, TableSnapshot, TableState,
-    evaluate,
+    CheckState, EmptyKind, FacetMap, ProcessingMode, TableQuery, TableSchema, TableSnapshot,
+    TableState, evaluate,
 };
 
 use crate::{
     apply_column_move, apply_column_resize, apply_row_press, apply_sort_change,
     bridge::{native_columns, native_count, native_rows, to_data_table_sort},
+    render::{CellInfo, CellSource, RowInfo},
 };
 
 /// A lightweight handle for a table's toolbar, filters and selection controls.
@@ -22,6 +23,7 @@ use crate::{
 /// as the component that created the [`ReactiveTable`].
 #[derive(Clone, Copy)]
 pub struct TableView {
+    query: Memo<TableQuery>,
     // A projection of the query only. Selection is read from the owner, never
     // from this memo: toggling an ID must not rerun the query or format cells.
     model: Memo<TableSnapshot>,
@@ -29,6 +31,13 @@ pub struct TableView {
 }
 
 impl TableView {
+    /// Query intent for a server request or a URL binding. Read this memo with
+    /// `.get()` or `.with(...)` in a reactive scope. Selection, column layout,
+    /// and receiving a new batch of rows do not change the query.
+    pub fn query(self) -> Memo<TableQuery> {
+        self.query
+    }
+
     /// Number of matches before client pagination, or the server's total.
     pub fn filtered_rows(self) -> usize {
         self.model.with(|m| m.filtered_rows)
@@ -48,6 +57,38 @@ impl TableView {
     pub fn row_id_at(self, row: u32) -> Option<String> {
         self.model
             .with(|m| m.row_id_at(row as usize).map(str::to_owned))
+    }
+
+    /// Reads one row at a native position. Returns `None` outside the loaded
+    /// page or server window. Perform writes after this callback returns.
+    pub fn with_row_at<R>(self, row: u32, read: impl FnOnce(RowInfo<'_>) -> R) -> Option<R> {
+        self.model.with(|model| {
+            Some(read(RowInfo {
+                id: model.row_id_at(row as usize)?,
+                source_index: model.source_index_at(row as usize)?,
+                state: self.state,
+            }))
+        })
+    }
+
+    /// Projects the loaded batch in display order, for example for `row_classes`.
+    /// This is the current page/window, not the viewport or all matching rows.
+    /// The callback should only read data, not write to signals.
+    pub fn map_loaded_rows<R>(self, mut map: impl FnMut(RowInfo<'_>) -> R) -> Vec<R> {
+        self.model.with(|model| {
+            model
+                .visible_ids
+                .iter()
+                .zip(&model.visible_indices)
+                .map(|(id, &source_index)| {
+                    map(RowInfo {
+                        id,
+                        source_index,
+                        state: self.state,
+                    })
+                })
+                .collect()
+        })
     }
 
     /// Checkbox state for just the loaded page, not off-page selections.
@@ -101,6 +142,7 @@ pub struct ReactiveTable {
     element: DataTableElement,
     view: TableView,
     activate: Option<Activate>,
+    cells: CellSource,
 }
 
 impl ReactiveTable {
@@ -120,18 +162,15 @@ impl ReactiveTable {
     ) -> Self {
         let schema = schema.into();
         let mode = mode.into();
-        let query = computed(move || {
-            state.with(|s| TableState {
-                sorting: s.sorting.clone(),
-                filters: s.filters.clone(),
-                pagination: s.pagination,
-                ..TableState::default()
-            })
-        });
+        let query = computed(move || state.with(TableState::query));
         let model = {
             let schema = Rc::clone(&schema);
             computed(move || {
-                rows.with(|data| query.with(|q| evaluate(&schema, data, q, mode.get())))
+                // Track only query intent. Borrow its backing state instead of
+                // cloning filters and sort keys again for every incoming batch.
+                query.with(|_| ());
+                let mode = mode.get();
+                rows.with(|data| state.with_untracked(|s| evaluate(&schema, data, s, mode)))
             })
         };
 
@@ -180,19 +219,36 @@ impl ReactiveTable {
                 )
             })
         };
+        let cells = CellSource::new(Rc::clone(&schema), rows);
         let element = element.on_column_move(move |event: &DataTableColumnMove| {
             state.update(|s| apply_column_move(s, &schema, event));
         });
         Self {
             element,
-            view: TableView { model, state },
+            view: TableView {
+                query,
+                model,
+                state,
+            },
             activate: None,
+            cells,
         }
     }
 
     /// Returns a copyable handle to the result without re-evaluating the table.
     pub fn view(&self) -> TableView {
         self.view
+    }
+
+    /// Opts into NSH's table-wide custom rendering path for visible cells.
+    /// Return `None` for a single-line text fallback. Without this method the
+    /// fast native text path is unchanged. Render purely: cells are recycled.
+    pub fn render_cell<E: nsh_core::prelude::IntoElement>(
+        mut self,
+        render: impl Fn(CellInfo<'_>) -> Option<E> + 'static,
+    ) -> Self {
+        self.element = self.cells.clone().bind(self.element, self.view, render);
+        self
     }
 
     /// Runs on a plain row press or keyboard activation (Enter/Return). Shift
@@ -210,6 +266,7 @@ impl ReactiveTable {
             element,
             view,
             activate,
+            ..
         } = self;
         let on_press = activate.clone();
         let element = element.on_row_press(move |press: &DataTablePress| {

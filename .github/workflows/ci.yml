@@ -38,6 +38,14 @@ jobs:
         run: |
           cargo test --locked --workspace
           cargo test --locked --workspace --features serde
+          cargo run --locked -p nsh-table --example fleet_workflow
 
       - name: Clippy
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        run: |
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked --workspace --all-targets --features serde -- -D warnings
+
+      - name: Check API documentation
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --locked --workspace --no-deps --features serde
