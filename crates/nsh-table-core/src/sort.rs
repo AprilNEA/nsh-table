@@ -1,9 +1,9 @@
 //! Sorting state and comparison utilities (single- and multi-column sorting,
 //! human-friendly natural string comparison, and typed sort keys).
 
-use std::cmp::Ordering;
+mod rows;
 
-use crate::{column::ColumnDef, schema::TableSchema};
+use std::cmp::Ordering;
 
 /// Direction of a column sort.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -151,55 +151,6 @@ impl SortingState {
     pub fn clear(&mut self) {
         self.entries.clear();
     }
-
-    pub(crate) fn resolve<'a, T: 'static>(
-        &self,
-        schema: &'a TableSchema<T>,
-    ) -> Option<ResolvedSort<'a, T>> {
-        let mut columns = self.entries.iter().filter_map(|entry| {
-            let column = schema.column(&entry.key)?;
-            column.is_sortable().then_some((column, entry.direction))
-        });
-        Some(ResolvedSort {
-            primary: columns.next()?,
-            secondary: columns.collect(),
-        })
-    }
-}
-
-pub(crate) struct ResolvedSort<'a, T> {
-    primary: (&'a ColumnDef<T>, SortDirection),
-    secondary: Vec<(&'a ColumnDef<T>, SortDirection)>,
-}
-
-impl<T: 'static> ResolvedSort<'_, T> {
-    pub(crate) fn sort_matches(&self, rows: &[T], matched: &mut [usize]) {
-        let (primary, direction) = self.primary;
-        // Only retain keys for matching rows during this sort. Stable sorting keeps
-        // input order for ties; secondary accessors run only for tied primary keys.
-        let mut keyed: Vec<_> = matched
-            .iter()
-            .map(|&i| (i, primary.sort_value_of(&rows[i])))
-            .collect();
-        keyed.sort_by(|(a, left), (b, right)| {
-            direction.apply(left.cmp_asc(right)).then_with(|| {
-                for &(column, dir) in &self.secondary {
-                    let order = dir.apply(
-                        column
-                            .sort_value_of(&rows[*a])
-                            .cmp_asc(&column.sort_value_of(&rows[*b])),
-                    );
-                    if order != Ordering::Equal {
-                        return order;
-                    }
-                }
-                Ordering::Equal
-            })
-        });
-        for (index, (source, _)) in matched.iter_mut().zip(keyed) {
-            *index = source;
-        }
-    }
 }
 
 /// Typed sort key returned by column sort extractors.
@@ -221,6 +172,11 @@ pub enum SortValue {
 
 impl SortValue {
     /// Compares two sort values in ascending order, placing `None` and `NaN` last.
+    ///
+    /// Integers and floats share a numeric order without rounding large integers.
+    /// Negative zero precedes integer zero, which ties with positive zero. If a
+    /// custom extractor mixes variants, the order is numbers, booleans, natural
+    /// strings, lexical strings, NaNs, then missing values.
     pub fn cmp_asc(&self, other: &Self) -> Ordering {
         match (self, other) {
             (Self::None, Self::None) => Ordering::Equal,
@@ -228,24 +184,44 @@ impl SortValue {
             (_, Self::None) => Ordering::Less,
             (Self::Int(a), Self::Int(b)) => a.cmp(b),
             (Self::Float(a), Self::Float(b)) => cmp_f64(*a, *b),
-            (Self::Int(a), Self::Float(b)) => cmp_f64(*a as f64, *b),
-            (Self::Float(a), Self::Int(b)) => cmp_f64(*a, *b as f64),
+            (Self::Int(a), Self::Float(b)) => cmp_int_float(*a, *b),
+            (Self::Float(a), Self::Int(b)) => cmp_int_float(*b, *a).reverse(),
             (Self::Bool(a), Self::Bool(b)) => a.cmp(b),
             (Self::Natural(a), Self::Natural(b)) => natural_cmp(a, b),
             (Self::Text(a), Self::Text(b)) => cmp_ascii_ci(a, b),
-            (a, b) => natural_cmp(&a.as_fallback_text(), &b.as_fallback_text()),
+            (a, b) => a.category().cmp(&b.category()),
         }
     }
 
-    fn as_fallback_text(&self) -> String {
+    // Comparing unlike variants by their display strings can introduce cycles:
+    // -2 < -1 numerically, but "-1" < "-2" under natural text ordering.
+    fn category(&self) -> u8 {
         match self {
-            Self::None => String::new(),
-            Self::Int(v) => v.to_string(),
-            Self::Float(v) => v.to_string(),
-            Self::Bool(v) => v.to_string(),
-            Self::Natural(s) | Self::Text(s) => s.clone(),
+            Self::Float(n) if n.is_nan() => 4,
+            Self::Int(_) | Self::Float(_) => 0,
+            Self::Bool(_) => 1,
+            Self::Natural(_) => 2,
+            Self::Text(_) => 3,
+            Self::None => 5,
         }
     }
+}
+
+fn cmp_int_float(integer: i64, float: f64) -> Ordering {
+    // Check the half-open i64 range before casting: 2^63 rounds to i64::MAX
+    // on a saturating cast, but must sort strictly after it.
+    if float.is_nan() || float >= -(i64::MIN as f64) {
+        return Ordering::Less;
+    }
+    if float < i64::MIN as f64 {
+        return Ordering::Greater;
+    }
+    let truncated = float as i64;
+    // The truncated part is exactly representable: outside ±2^53 the input
+    // float was already integral. total_cmp also preserves the sign of zero.
+    integer
+        .cmp(&truncated)
+        .then_with(|| (truncated as f64).total_cmp(&float))
 }
 
 fn cmp_f64(a: f64, b: f64) -> Ordering {
@@ -258,10 +234,32 @@ fn cmp_f64(a: f64, b: f64) -> Ordering {
 }
 
 fn cmp_ascii_ci(a: &str, b: &str) -> Ordering {
-    a.bytes()
-        .map(|c| c.to_ascii_lowercase())
-        .cmp(b.bytes().map(|c| c.to_ascii_lowercase()))
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let skip = shared_blocks(a, b);
+    let (a, b) = (&a[skip..], &b[skip..]);
+    a.iter()
+        .map(u8::to_ascii_lowercase)
+        .cmp(b.iter().map(u8::to_ascii_lowercase))
         .then_with(|| a.cmp(b))
+}
+
+// Skip only byte-identical blocks. A boundary may split a UTF-8 sequence,
+// so the remaining comparison operates on bytes, not sliced strings.
+fn shared_blocks(a: &[u8], b: &[u8]) -> usize {
+    const BLOCK: usize = 32;
+    let mut skip = 0;
+    for (left, right) in a
+        .as_chunks::<BLOCK>()
+        .0
+        .iter()
+        .zip(b.as_chunks::<BLOCK>().0)
+    {
+        if left != right {
+            break;
+        }
+        skip += BLOCK;
+    }
+    skip
 }
 
 /// Human-friendly, allocation-free natural string comparison.
@@ -270,7 +268,12 @@ fn cmp_ascii_ci(a: &str, b: &str) -> Ordering {
 /// runs by numeric value (`"host-2" < "host-10"`), supporting arbitrary digit lengths.
 pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     let (ab, bb) = (a.as_bytes(), b.as_bytes());
-    let (mut i, mut j) = (0usize, 0usize);
+    let mut prefix = shared_blocks(ab, bb);
+    // Numeric magnitude and leading zeros depend on the entire digit run.
+    while prefix > 0 && ab[prefix - 1].is_ascii_digit() {
+        prefix -= 1;
+    }
+    let (mut i, mut j) = (prefix, prefix);
 
     while i < ab.len() && j < bb.len() {
         if ab[i].is_ascii_digit() && bb[j].is_ascii_digit() {

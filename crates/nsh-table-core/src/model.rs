@@ -216,12 +216,11 @@ fn evaluate_client<T: 'static>(
     let (filtered_rows, visible_indices) = if let Some(order) = state.sorting.resolve(schema) {
         let (count, mut matched) = filter.indices(rows, None);
         if count > 1 {
-            order.sort_matches(rows, &mut matched);
-        }
-        if let Some(page) = state.pagination
-            && page.page_size.max(1) < count
-        {
-            matched = matched[page.range(count)].to_vec();
+            let window = state.pagination.map_or(0..count, |page| page.range(count));
+            order.sort_window(rows, &mut matched, window.clone());
+            if window.len() < count {
+                matched = matched[window].to_vec();
+            }
         }
         (count, matched)
     } else {

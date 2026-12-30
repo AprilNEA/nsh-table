@@ -4,7 +4,7 @@
 use std::{hint::black_box, time::Instant};
 
 use nsh_table_core::{
-    CellEdit, ColumnFacet, Expansion, GroupedSnapshot, PaginationState, ProcessingMode,
+    CellEdit, ColumnFacet, Expansion, GroupedSnapshot, PaginationState, ProcessingMode, SortEntry,
     TableSchema, TableState, TreeSnapshot, col, commit_edits, evaluate,
 };
 
@@ -119,6 +119,7 @@ fn main() {
                 Ok(())
             }),
         )
+        .column(col::text("id", "ID", |r: &Row| r.id.clone()))
         .build();
     // Keep the original workflows free of the numeric facet's extra scan.
     let filter_schema = TableSchema::builder(|r: &Row| r.id.clone())
@@ -209,6 +210,18 @@ fn main() {
             &schema,
             &rows,
             state.clone(),
+            &ordered,
+        );
+        // The text IDs are decimal source indices. Compare integers in the
+        // oracle, independently of the natural comparison used by the column.
+        let mut multi = state.clone();
+        multi.sorting.entries.push(SortEntry::desc("id"));
+        ordered.sort_by_key(|&i| (rows[i].load, std::cmp::Reverse(i)));
+        measure_page(
+            "client: load + ID desc, page 25",
+            &schema,
+            &rows,
+            multi,
             &ordered,
         );
         measure("manual: 128 loaded rows", || {

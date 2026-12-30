@@ -27,6 +27,14 @@ With no search, effective filters, sorting or faceted columns, `evaluate` builds
 
 Facets describe the full result **before** pagination, excluding only their own column's constraint. Global search always applies. A row failing one constraint can contribute only to that column's facet; a row failing two cannot contribute at all. Each tag counts once per row, even if the input repeats it. Declared enum options stay present at zero; number and time bounds are omitted when there is no qualifying value. Keep extractors pure: the evaluator shares each filter datum between matching and aggregation within one query.
 
+### Stable sorting
+
+Every page has the same order as a slice of the full stable sort. Rows tied on all keys keep their input order, even in descending sorts. Use a unique final key if ties must remain in the same order across data refreshes that change the input sequence.
+
+The client extracts the primary key once per matching row when sorting is needed. Later keys are needed only within ties that intersect the requested page. The evaluator reuses a key buffer across groups, comparing very large secondary strings on demand instead of keeping an unbounded copy. It may partition a small page on the final key rather than fully sorting that group. Extractors must be deterministic; their call counts are not part of the API.
+
+**Custom extractors since 0.2.2:** integers and floats compare numerically without rounding integers through `f64`. Negative zero sorts before integer zero, which ties with positive zero. Ascending order across variants is numbers, booleans, natural text, lexical text, NaNs, then missing values. Descending reverses that order. Previously, converting unlike values to text could make comparisons contradict each other. Use one text variant throughout a column if you want all values ordered as strings.
+
 ## Query, saved view, or full state?
 
 | Value | Contains | Use |
