@@ -1,5 +1,9 @@
 //! Faceted filtering state, descriptors, and cross-filtered facet summaries.
 
+mod matching;
+
+pub(crate) use matching::{Constraint, TextQuery};
+
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Filter UI and schema kind derived from a column's filter definition.
@@ -234,34 +238,6 @@ pub enum FilterDatum {
     Timestamp(i64),
 }
 
-impl FilterDatum {
-    /// Evaluates whether this datum satisfies `filter`.
-    pub fn matches(&self, filter: &FilterValue) -> bool {
-        match (self, filter) {
-            (_, fv) if !fv.is_active() => true,
-            (Self::None, _) => false,
-            (Self::Text(text), FilterValue::Text(query))
-            | (Self::Enum(text), FilterValue::Text(query)) => contains_ascii_ci(text, query.trim()),
-            (Self::Tags(tags), FilterValue::Text(query)) => {
-                let q = query.trim();
-                tags.iter().any(|t| contains_ascii_ci(t, q))
-            }
-            (Self::Enum(val), FilterValue::Enum(selected))
-            | (Self::Text(val), FilterValue::Enum(selected)) => selected.contains(val),
-            (Self::Tags(tags), FilterValue::Enum(selected)) => {
-                tags.iter().any(|t| selected.contains(t))
-            }
-            (Self::Number(v), FilterValue::NumberRange { min, max }) => {
-                !v.is_nan() && min.is_none_or(|lo| *v >= lo) && max.is_none_or(|hi| *v <= hi)
-            }
-            (Self::Timestamp(ts), FilterValue::TimeRange { start, end }) => {
-                start.is_none_or(|lo| *ts >= lo) && end.is_none_or(|hi| *ts <= hi)
-            }
-            _ => false,
-        }
-    }
-}
-
 /// Cross-filtered facet summary for one column (option counts or numeric/time bounds).
 #[derive(Debug, Clone, PartialEq)]
 pub enum ColumnFacet {
@@ -286,20 +262,3 @@ pub enum ColumnFacet {
 
 /// Facets keyed by column `key`.
 pub type FacetMap = BTreeMap<String, ColumnFacet>;
-
-pub(crate) fn contains_ascii_ci(haystack: &str, needle: &str) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-    if haystack.is_ascii() && needle.is_ascii() {
-        let h = haystack.as_bytes();
-        let n = needle.as_bytes();
-        if n.len() > h.len() {
-            return false;
-        }
-        return h
-            .windows(n.len())
-            .any(|w| w.iter().zip(n).all(|(a, b)| a.eq_ignore_ascii_case(b)));
-    }
-    haystack.to_lowercase().contains(&needle.to_lowercase())
-}

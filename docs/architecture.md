@@ -27,6 +27,12 @@ With no search, effective filters, sorting or faceted columns, `evaluate` builds
 
 Facets describe the full result **before** pagination, excluding only their own column's constraint. Global search always applies. A row failing one constraint can contribute only to that column's facet; a row failing two cannot contribute at all. Each tag counts once per row, even if the input repeats it. Declared enum options stay present at zero; number and time bounds are omitted when there is no qualifying value. Keep extractors pure: the evaluator shares each filter datum between matching and aggregation within one query.
 
+### Search and text filters
+
+Global search checks primary and secondary text separately. A match in either field of any searchable column is enough. If no columns opt in, search covers all columns, including hidden ones. `filter_text()` checks only that column's primary text. Every active column filter must pass, even if the global search already matched. The evaluator can share the cell read when both rules use the same column.
+
+Queries ignore surrounding whitespace, not whitespace inside a field. Matching uses whole-string Unicode lowercase followed by substring search: `École` matches `ÉCOLE`, but `Straße` does not match `STRASSE`. There is no locale-specific case folding or accent removal. Enum and tag selections still match exact values, and facet labels keep their original spelling.
+
 ### Stable sorting
 
 Every page has the same order as a slice of the full stable sort. Rows tied on all keys keep their input order, even in descending sorts. Use a unique final key if ties must remain in the same order across data refreshes that change the input sequence.

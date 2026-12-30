@@ -3,21 +3,52 @@
 
 use crate::{
     column::ColumnDef,
-    filter::{
-        ColumnFacet, FacetMap, FilterDatum, FilterKind, FilterState, FilterValue, contains_ascii_ci,
-    },
+    filter::{ColumnFacet, Constraint, FacetMap, FilterDatum, FilterKind, FilterState, TextQuery},
     schema::TableSchema,
 };
 
 use super::PaginationState;
 
 pub(super) struct RowFilter<'a, T> {
-    search: &'a str,
-    searchable: Vec<&'a ColumnDef<T>>,
+    search: Option<Search<'a, T>>,
     // A failed non-faceted filter excludes the row from every facet.
-    required: Vec<(&'a ColumnDef<T>, &'a FilterValue)>,
+    required: Vec<(&'a ColumnDef<T>, Constraint<'a>)>,
     active: Vec<ActiveFacet<'a, T>>,
     passive: Vec<Facet<'a, T>>,
+}
+
+struct Search<'a, T> {
+    query: TextQuery<'a>,
+    columns: Vec<&'a ColumnDef<T>>,
+    // filter_text() uses the same primary text as cell_of().
+    shared: Vec<(&'a ColumnDef<T>, TextQuery<'a>)>,
+}
+
+impl<T: 'static> Search<'_, T> {
+    fn matches(&self, row: &T) -> bool {
+        let mut found = false;
+        for (column, required) in &self.shared {
+            let cell = column.cell_of(row);
+            // A previous global hit does not waive other column filters.
+            if found {
+                if !required.contains(cell.text) {
+                    return false;
+                }
+                continue;
+            }
+            let (passes, primary_hit) = required.match_both(&self.query, cell.text);
+            if !passes {
+                return false;
+            }
+            found = primary_hit || cell.secondary.is_some_and(|s| self.query.contains(s));
+        }
+        found
+            || self.columns.iter().any(|col| {
+                let cell = col.cell_of(row);
+                self.query.contains(cell.text)
+                    || cell.secondary.is_some_and(|s| self.query.contains(s))
+            })
+    }
 }
 
 struct Facet<'a, T> {
@@ -27,26 +58,36 @@ struct Facet<'a, T> {
 
 struct ActiveFacet<'a, T> {
     facet: Facet<'a, T>,
-    filter: &'a FilterValue,
+    filter: Constraint<'a>,
     datum: FilterDatum,
 }
 
 impl<'a, T: 'static> RowFilter<'a, T> {
     pub(super) fn new(schema: &'a TableSchema<T>, state: &'a FilterState) -> Self {
-        let search = state.search.trim();
         let mut plan = Self {
-            search,
-            searchable: Vec::new(),
+            search: TextQuery::new(&state.search).map(|query| Search {
+                query,
+                columns: Vec::new(),
+                shared: Vec::new(),
+            }),
             required: Vec::new(),
             active: Vec::new(),
             passive: Vec::new(),
         };
-        let searchable_any = !search.is_empty() && schema.columns().iter().any(|c| c.searchable);
+        let searchable_any = plan.search.is_some() && schema.columns().iter().any(|c| c.searchable);
         for column in schema.columns() {
-            if !search.is_empty() && (!searchable_any || column.searchable) {
-                plan.searchable.push(column);
+            let filter = state.columns.get(&column.key).and_then(Constraint::new);
+            if let Some(search) = &mut plan.search
+                && (!searchable_any || column.searchable)
+            {
+                if matches!(column.filter_kind(), Some(FilterKind::Text))
+                    && let Some(Constraint::Text(query)) = filter
+                {
+                    search.shared.push((column, query));
+                    continue;
+                }
+                search.columns.push(column);
             }
-            let filter = state.columns.get(&column.key).filter(|f| f.is_active());
             let Some(facet) = Facet::new(column) else {
                 if let Some(filter) = filter {
                     plan.required.push((column, filter));
@@ -71,7 +112,7 @@ impl<'a, T: 'static> RowFilter<'a, T> {
         rows: &[T],
         page: Option<PaginationState>,
     ) -> (usize, Vec<usize>) {
-        if self.search.is_empty() && self.required.is_empty() && self.active.is_empty() {
+        if self.search.is_none() && self.required.is_empty() && self.active.is_empty() {
             // With no constraints the result size is known. Only actual facets
             // require a scan; a plain page never allocates a full index vector.
             for facet in &mut self.passive {
@@ -90,22 +131,17 @@ impl<'a, T: 'static> RowFilter<'a, T> {
     }
 
     fn matches(&mut self, row: &T) -> bool {
-        if !self.search.is_empty()
-            && !self.searchable.iter().any(|col| {
-                let cell = col.cell_of(row);
-                contains_ascii_ci(&cell.text, self.search)
-                    || cell
-                        .secondary
-                        .as_deref()
-                        .is_some_and(|s| contains_ascii_ci(s, self.search))
-            })
+        if self
+            .search
+            .as_ref()
+            .is_some_and(|search| !search.matches(row))
         {
             return false;
         }
         if !self
             .required
             .iter()
-            .all(|(col, value)| col.filter_datum_of(row).matches(value))
+            .all(|(col, constraint)| constraint.matches_owned(col.filter_datum_of(row)))
         {
             return false;
         }
@@ -122,7 +158,7 @@ impl<'a, T: 'static> RowFilter<'a, T> {
         // A single facet always excludes its own constraint from its bounds or counts.
         if let [only] = self.active.as_mut_slice() {
             let datum = only.facet.column.filter_datum_of(row);
-            let matches = datum.matches(only.filter);
+            let matches = only.filter.matches(&datum);
             only.facet.add(datum);
             return matches;
         }
@@ -131,7 +167,7 @@ impl<'a, T: 'static> RowFilter<'a, T> {
         let mut failed = None;
         for (i, active) in self.active.iter_mut().enumerate() {
             active.datum = active.facet.column.filter_datum_of(row);
-            if !active.datum.matches(active.filter) && failed.replace(i).is_some() {
+            if !active.filter.matches(&active.datum) && failed.replace(i).is_some() {
                 return false;
             }
         }

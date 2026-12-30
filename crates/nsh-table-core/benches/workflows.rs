@@ -105,6 +105,66 @@ fn measure_facets(rows: &[Row]) {
     );
 }
 
+fn measure_search(size: usize) {
+    let schema = TableSchema::builder(|r: &Row| r.id.clone())
+        .column(col::text("host", "Host", |r: &Row| r.id.clone()).filter_text())
+        .build();
+    // Each tenth row matches by construction. No engine matcher in the oracle.
+    let expected: Vec<_> = (0..size).step_by(10).collect();
+    let mut rows: Vec<_> = (0..size)
+        .map(|i| Row {
+            id: format!(
+                "host-{i:08}.us-EAST-1.{}",
+                if i % 10 == 0 { "Prod" } else { "dev" }
+            ),
+            parent: None,
+            load: 0,
+        })
+        .collect();
+    let mut state = TableState::default();
+    state.filters.set_search("pRoD");
+    measure_page(
+        "client: ASCII suffix, page 25",
+        &schema,
+        &rows,
+        state.clone(),
+        &expected,
+    );
+    for (i, row) in rows.iter_mut().enumerate() {
+        let site = if i % 10 == 0 { "École" } else { "Réseau" };
+        row.id = format!("{site}: {}", row.id);
+    }
+    state.filters.set_search(" ÉCOLE ");
+    state.filters.set_text("host", "PROD");
+    measure_page(
+        "client: Unicode + filter, page 25",
+        &schema,
+        &rows,
+        state,
+        &expected,
+    );
+}
+
+fn measure_repeated_prefix() {
+    let schema = TableSchema::builder(|i: &usize| i.to_string())
+        .column(col::text("text", "Text", |i: &usize| {
+            let mut value = "aA".repeat(1_024);
+            value.push(if i.is_multiple_of(4) { 'B' } else { 'C' });
+            value
+        }))
+        .build();
+    let rows: Vec<_> = (0..1_024).collect();
+    let mut state = TableState::default();
+    state.filters.set_search(format!("{}b", "a".repeat(63)));
+    let run = || evaluate(&schema, &rows, &state, ProcessingMode::Client);
+    assert_eq!(
+        run().visible_indices,
+        (0..1_024).step_by(4).collect::<Vec<_>>()
+    );
+    println!("1024 rows, median of 11 runs:");
+    measure("client: repeated prefix, 64 bytes", run);
+}
+
 fn main() {
     let schema = TableSchema::builder(|r: &Row| r.id.clone())
         .column(
@@ -203,6 +263,7 @@ fn main() {
             filter_state,
             &expected_indices,
         );
+        measure_search(rows.len());
         measure_facets(&rows);
         ordered.sort_by_key(|&i| rows[i].load);
         measure_page(
@@ -265,4 +326,5 @@ fn main() {
             rows[42].load
         });
     }
+    measure_repeated_prefix();
 }
