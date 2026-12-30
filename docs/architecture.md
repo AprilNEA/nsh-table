@@ -21,6 +21,10 @@ Start with the [NSH guide](https://docs.rs/nsh-table/) or the [pure Rust guide](
 
 The core uses `usize`; native counts and offsets saturate at `u32::MAX`. Update the rows and the server offset in one NSH `batch`.
 
+### Selection across pages
+
+`toggle_all_visible` changes only the supplied IDs and leaves the Shift anchor alone. A row can still be the anchor after you uncheck it. When records are deleted, call `selection.retain_existing(&all_ids)` with the complete list of valid IDs. Passing only one page or the current server window drops off-page selections and any anchor outside that window.
+
 ### Client pages and facets
 
 With no search, effective filters, sorting or faceted columns, `evaluate` builds only the requested page's indices and IDs. Unsorted searches and filters still scan the input for `filtered_rows` but retain at most one page of matching indices. If a saved page is past the end, the snapshot uses the last page without changing the caller's state. Sorted queries still retain all matching indices and primary keys while sorting.

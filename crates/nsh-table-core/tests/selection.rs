@@ -46,3 +46,160 @@ fn header_state_depends_on_visible_membership_not_total_selection_count() {
         assert_eq!(selection.header_state(&ids), CheckState::Indeterminate);
     }
 }
+
+#[test]
+fn empty_selection_without_an_anchor_does_not_read_the_dataset() {
+    struct Unread;
+    impl AsRef<str> for Unread {
+        fn as_ref(&self) -> &str {
+            panic!("there is no membership or anchor to reconcile")
+        }
+    }
+    let mut selection = RowSelectionState::new();
+    selection.retain_existing(&[Unread]);
+    assert_eq!(selection, RowSelectionState::new());
+    selection.select_range(&[Unread], "target");
+    assert!(selection.is_selected("target"));
+}
+
+#[test]
+fn an_unchecked_anchor_survives_only_while_its_id_exists() {
+    let mut selection = RowSelectionState::new();
+    selection.set("b", false);
+    assert!(selection.is_empty());
+    let mut removed = selection.clone();
+    selection.retain_existing(&["d", "b", "b"]);
+    removed.retain_existing(&["a", "c", "d"]);
+    let page = ["a", "b", "c", "d"];
+    selection.select_range(&page, "d");
+    removed.select_range(&page, "d");
+    assert!(selection.ids().eq(["b", "c", "d"]));
+    assert!(removed.ids().eq(["d"]));
+    selection.retain_existing::<&str>(&[]);
+    assert_eq!(selection, RowSelectionState::new());
+}
+
+#[test]
+fn bulk_toggle_preserves_the_anchor_and_handles_repeated_visible_ids() {
+    let mut selection = RowSelectionState::new();
+    selection.set("offline", true);
+    selection.set("b", true);
+    let page = ["b", "b", "d", "c", "d"];
+    selection.toggle_all_visible(&page);
+    assert!(selection.ids().eq(["b", "c", "d", "offline"]));
+    assert_eq!(selection.header_state(&page), CheckState::Checked);
+    selection.toggle_all_visible(&page);
+    assert!(selection.ids().eq(["offline"]));
+    selection.toggle_all_visible::<&str>(&[]);
+    selection.select_range(&["a", "b", "c", "d"], "d");
+    assert!(selection.ids().eq(["b", "c", "d", "offline"]));
+}
+
+#[test]
+fn reversed_ranges_use_the_first_occurrence_and_toggle_missing_targets() {
+    let mut selection = RowSelectionState::new();
+    let page = ["d", "a", "b", "a", "c", "e"];
+    selection.set("b", true);
+    selection.set("c", true);
+    selection.select_range(&page, "a");
+    assert!(selection.ids().eq(["a", "b", "c"]));
+    selection.select_range(&page, "b");
+    assert!(selection.ids().eq(["c"]));
+    selection.select_range(&page, "outside");
+    selection.select_range(&page, "e");
+    assert!(selection.ids().eq(["c", "e", "outside"]));
+}
+
+#[test]
+fn reconciliation_is_independent_of_input_order_density_and_duplicates() {
+    let ids: Vec<_> = (0..192).map(|i| format!("r{i:03}")).collect();
+    for stride in [1, 3, 19, 192] {
+        for anchor in ["r000", "r003", "r191", "gone"] {
+            let mut initial = RowSelectionState::new();
+            let mut expected = RowSelectionState::new();
+            let mut existing = vec![];
+            for (i, id) in ids.iter().enumerate() {
+                if i % stride == 0 {
+                    initial.set(id, true);
+                    if i % 3 != 0 {
+                        expected.set(id, true);
+                    }
+                }
+                if i % 3 != 0 {
+                    existing.extend([id, id]);
+                }
+            }
+            initial.set(anchor, false);
+            expected.set(anchor, false);
+            if !existing.iter().any(|id| id.as_str() == anchor) {
+                // Build an expected selection with no anchor via bulk selection.
+                let keep: Vec<_> = expected.ids().map(str::to_owned).collect();
+                expected.clear();
+                expected.toggle_all_visible(&keep);
+            }
+            for _ in 0..3 {
+                let mut selection = initial.clone();
+                selection.retain_existing(&existing);
+                assert_eq!(selection, expected, "stride={stride} anchor={anchor}");
+                existing.reverse();
+                existing.rotate_left(17);
+            }
+        }
+    }
+}
+
+#[test]
+fn selecting_a_nearly_complete_page_does_not_lose_hidden_members() {
+    let page: Vec<_> = (0..128).map(|i| format!("row-{i}")).collect();
+    for gap in [0, 1, 63, 127] {
+        let mut selection = RowSelectionState::new();
+        selection.set("hidden", true);
+        for (i, id) in page.iter().enumerate() {
+            if i != gap {
+                selection.set(id, true);
+            }
+        }
+        selection.toggle_all_visible(&page);
+        assert_eq!(selection.header_state(&page), CheckState::Checked);
+        assert_eq!(selection.len(), page.len() + 1);
+        assert!(selection.is_selected("hidden"));
+    }
+}
+
+#[test]
+fn repeated_ids_across_large_batches_are_listed_once_in_sorted_order() {
+    let prefix = "北".repeat(128);
+    let keys: Vec<_> = (0..513).map(|i| format!("{prefix}-{i:03}")).collect();
+    let mut page: Vec<_> = (0..4_096).map(|i| &keys[i * 17 % keys.len()]).collect();
+    page.push(&keys[512]);
+    let mut selection = RowSelectionState::new();
+    selection.toggle_all_visible(&page);
+    assert!(selection.ids().eq(keys.iter().map(String::as_str)));
+    selection.toggle_all_visible(&page);
+    assert_eq!(selection, RowSelectionState::new());
+
+    selection.set(&keys[0], false);
+    selection.select_range(&page, &keys[512]);
+    let end = page.iter().position(|&id| id == &keys[512]).unwrap();
+    let mut expected = page[..=end].to_vec();
+    expected.sort_unstable();
+    expected.dedup();
+    assert!(selection.ids().eq(expected.into_iter().map(String::as_str)));
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn saved_selection_keeps_sorted_members_and_an_unchecked_anchor() {
+    let mut selection = RowSelectionState::new();
+    selection.set("b", false);
+    selection.toggle_all_visible(&["z", "a", "z"]);
+    selection.retain_existing(&["z", "c", "b", "a"]);
+    let saved = serde_json::to_value(&selection).unwrap();
+    assert_eq!(
+        saved,
+        serde_json::json!({"selected": ["a", "z"], "anchor": "b"})
+    );
+    let mut restored: RowSelectionState = serde_json::from_value(saved).unwrap();
+    restored.select_range(&["a", "b", "c", "d"], "d");
+    assert!(restored.ids().eq(["a", "b", "c", "d", "z"]));
+}

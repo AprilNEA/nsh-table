@@ -4,8 +4,9 @@
 use std::{hint::black_box, time::Instant};
 
 use nsh_table_core::{
-    CellEdit, ColumnFacet, Expansion, GroupedSnapshot, PaginationState, ProcessingMode, SortEntry,
-    TableSchema, TableState, TreeSnapshot, col, commit_edits, evaluate,
+    CellEdit, ColumnFacet, Expansion, GroupedSnapshot, PaginationState, ProcessingMode,
+    RowSelectionState, SortEntry, TableSchema, TableState, TreeSnapshot, col, commit_edits,
+    evaluate,
 };
 
 #[derive(Clone)]
@@ -165,6 +166,34 @@ fn measure_repeated_prefix() {
     measure("client: repeated prefix, 64 bytes", run);
 }
 
+fn measure_selection(ids: &[String]) {
+    let select = || {
+        let mut selection = RowSelectionState::new();
+        selection.toggle_all_visible(ids);
+        selection
+    };
+    let mut full = select();
+    assert_eq!(full.len(), ids.len());
+    measure("selection: select all from empty", select);
+
+    let last = ids.last().unwrap();
+    measure("selection: uncheck last + fill", || {
+        full.set(last, false);
+        full.toggle_all_visible(ids);
+        full.len()
+    });
+    assert_eq!(full.len(), ids.len());
+
+    let mut sparse = RowSelectionState::new();
+    sparse.toggle_all_visible(&ids[ids.len() - 64..]);
+    let before = sparse.clone();
+    measure("selection: retain 64 IDs", || {
+        sparse.retain_existing(ids);
+        sparse.len()
+    });
+    assert_eq!(sparse, before);
+}
+
 fn main() {
     let schema = TableSchema::builder(|r: &Row| r.id.clone())
         .column(
@@ -297,6 +326,7 @@ fn main() {
             )
         });
         let snapshot = evaluate(&schema, &rows, &state, ProcessingMode::Client);
+        measure_selection(&snapshot.visible_ids);
         measure("selection: all loaded marks", || {
             snapshot
                 .visible_ids

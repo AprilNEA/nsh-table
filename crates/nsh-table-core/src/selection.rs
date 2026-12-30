@@ -1,7 +1,7 @@
 //! Domain-ID multi-row selection with Shift-range selection and tri-state
 //! select-all header status.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 /// Checkbox header state for the currently visible rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -79,15 +79,12 @@ impl RowSelectionState {
     /// selected (or unselects that span if `target_id` was selected), falling back
     /// to [`Self::toggle`] when no valid anchor exists in `ordered_ids`.
     pub fn select_range<S: AsRef<str>>(&mut self, ordered_ids: &[S], target_id: &str) {
-        let Some(target_idx) = ordered_ids.iter().position(|id| id.as_ref() == target_id) else {
+        let index = |key: &str| ordered_ids.iter().position(|id| id.as_ref() == key);
+        let Some(anchor_idx) = self.anchor.as_deref().and_then(index) else {
             self.toggle(target_id);
             return;
         };
-        let Some(anchor_idx) = self
-            .anchor
-            .as_deref()
-            .and_then(|a| ordered_ids.iter().position(|id| id.as_ref() == a))
-        else {
+        let Some(target_idx) = index(target_id) else {
             self.toggle(target_id);
             return;
         };
@@ -97,13 +94,11 @@ impl RowSelectionState {
         } else {
             (target_idx, anchor_idx)
         };
-        let mark = !self.is_selected(target_id);
-        for id in &ordered_ids[lo..=hi] {
-            if mark {
-                self.selected.insert(id.as_ref().to_owned());
-            } else {
-                self.selected.remove(id.as_ref());
-            }
+        let span = &ordered_ids[lo..=hi];
+        if self.is_selected(target_id) {
+            self.unselect(span);
+        } else {
+            self.select(span);
         }
         self.anchor = Some(target_id.to_owned());
     }
@@ -132,23 +127,107 @@ impl RowSelectionState {
     /// Toggles all currently visible rows: if all are selected, unselects them;
     /// otherwise selects all visible rows while preserving off-page selections.
     pub fn toggle_all_visible<S: AsRef<str>>(&mut self, visible_ids: &[S]) {
-        if self.header_state(visible_ids) == CheckState::Checked {
-            for id in visible_ids {
-                self.selected.remove(id.as_ref());
-            }
+        if let Some(first) = visible_ids
+            .iter()
+            .position(|id| !self.is_selected(id.as_ref()))
+        {
+            self.select(&visible_ids[first..]);
         } else {
-            for id in visible_ids {
-                self.selected.insert(id.as_ref().to_owned());
+            self.unselect(visible_ids);
+        }
+    }
+
+    fn unselect<S: AsRef<str>>(&mut self, ids: &[S]) {
+        for id in ids {
+            self.selected.remove(id.as_ref());
+        }
+    }
+
+    fn select<S: AsRef<str>>(&mut self, ids: &[S]) {
+        if self.selected.is_empty() {
+            // Small ranges cost less to insert directly than to buffer and sort.
+            if ids.len() < 16 {
+                self.selected
+                    .extend(ids.iter().map(|id| id.as_ref().to_owned()));
+            } else {
+                self.selected = collect_ids(ids);
+            }
+            return;
+        }
+        // Borrow hits on nearly complete pages. When more than a quarter
+        // of the prefix is new, avoid a second tree search on every insert.
+        // Wait for three misses so one gap at the start stays inexpensive.
+        let mut misses = 0;
+        for (i, item) in ids.iter().enumerate() {
+            let id = item.as_ref();
+            if self.is_selected(id) {
+                continue;
+            }
+            self.selected.insert(id.to_owned());
+            misses += 1;
+            if misses >= 3 && misses > (i + 1) / 4 {
+                self.selected
+                    .extend(ids[i + 1..].iter().map(|id| id.as_ref().to_owned()));
+                break;
             }
         }
     }
 
-    /// Drops selections whose IDs no longer exist in `existing_ids`.
+    /// Drops selections and any Shift anchor absent from `existing_ids`.
+    /// Pass the entire set of valid IDs, not just a filtered page or window.
+    /// A row can remain the anchor even after it was unchecked.
     pub fn retain_existing<S: AsRef<str>>(&mut self, existing_ids: &[S]) {
-        let valid: BTreeSet<&str> = existing_ids.iter().map(AsRef::as_ref).collect();
-        self.selected.retain(|id| valid.contains(id.as_str()));
+        if existing_ids.is_empty() {
+            self.clear();
+            return;
+        }
+        if self.selected.len() <= 1 {
+            let exists = |id: &str| existing_ids.iter().any(|v| v.as_ref() == id);
+            self.retain_ids(exists);
+            return;
+        }
+        // Sorted inputs can be intersected in order without an index.
+        if existing_ids.iter().map(AsRef::as_ref).is_sorted() {
+            let mut valid = existing_ids.iter().map(AsRef::as_ref).peekable();
+            self.selected.retain(|id| {
+                while valid.next_if(|&s| s < id.as_str()).is_some() {}
+                valid.peek().copied() == Some(id.as_str())
+            });
+            if let Some(anchor) = &self.anchor
+                && existing_ids
+                    .binary_search_by(|id| id.as_ref().cmp(anchor))
+                    .is_err()
+            {
+                self.anchor = None;
+            }
+            return;
+        }
+        // Track only requested keys for a sparse selection. Both sets borrow
+        // their keys, and `found` borrows only from the caller's input.
+        let valid: HashSet<&str> = if self.selected.len() < existing_ids.len() / 2 {
+            let mut missing: HashSet<_> = self.ids().chain(self.anchor.as_deref()).collect();
+            let mut found = HashSet::with_capacity(missing.len());
+            for id in existing_ids {
+                let id = id.as_ref();
+                if missing.remove(id) {
+                    if missing.is_empty() {
+                        return;
+                    }
+                    found.insert(id);
+                }
+            }
+            found
+        } else {
+            existing_ids.iter().map(AsRef::as_ref).collect()
+        };
+        self.retain_ids(|id| valid.contains(id));
+    }
+
+    fn retain_ids(&mut self, exists: impl Fn(&str) -> bool) {
+        self.selected.retain(|id| exists(id));
         if let Some(anchor) = &self.anchor
-            && !valid.contains(anchor.as_str())
+            && !self.is_selected(anchor)
+            && !exists(anchor)
         {
             self.anchor = None;
         }
@@ -159,4 +238,25 @@ impl RowSelectionState {
         self.selected.clear();
         self.anchor = None;
     }
+}
+
+// Sort and deduplicate borrowed IDs before copying any text. Grow the batch
+// with the number of distinct keys, not the number of repeated inputs. For
+// unique IDs the buffer grows eightfold, so earlier keys are rarely re-sorted.
+fn collect_ids<S: AsRef<str>>(mut ids: &[S]) -> BTreeSet<String> {
+    let mut keys = Vec::new();
+    while !ids.is_empty() {
+        let batch_size = keys.len().saturating_mul(7).max(256).min(ids.len());
+        let (batch, rest) = ids.split_at(batch_size);
+        keys.reserve_exact(batch_size);
+        for key in batch.iter().map(AsRef::as_ref) {
+            if keys.last() != Some(&key) {
+                keys.push(key);
+            }
+        }
+        keys.sort_unstable();
+        keys.dedup();
+        ids = rest;
+    }
+    keys.into_iter().map(str::to_owned).collect()
 }
