@@ -15,7 +15,7 @@ Reactive data tables for [Native Shell](https://github.com/longbridge/nsh) apps 
 
 ## Quick start
 
-For NSH 0.11.1, run `cargo add nsh-table@0.2.14`. Keep all NSH crates on the same version. For NSH 0.10.1, stay on `nsh-table` 0.1.1. The adapter re-exports the core API, so you only need one table dependency.
+For NSH 0.11.1, run `cargo add nsh-table@0.2.15`. Keep all NSH crates on the same version. For NSH 0.10.1, stay on `nsh-table` 0.1.1. The adapter re-exports the core API, so you only need one table dependency.
 
 ```rust
 use nsh_core::prelude::*;
@@ -40,7 +40,7 @@ fn host_table(rows: ReadSignal<Vec<Host>>, state: Signal<TableState>) -> impl In
 
 Call `host_table(rows.read_only(), signal(TableState::default()))` once in your component. Refresh with `rows.set(next_hosts)`. Keep IDs stable across updates, even if names change.
 
-**Without NSH:** run `cargo add nsh-table-core@0.2.14`. The core has no required dependencies. Start with the [headless example](https://github.com/AprilNEA/nsh-table/blob/master/crates/nsh-table-core/examples/fleet_hosts.rs).
+**Without NSH:** run `cargo add nsh-table-core@0.2.15`. The core has no required dependencies. Start with the [headless example](https://github.com/AprilNEA/nsh-table/blob/master/crates/nsh-table-core/examples/fleet_hosts.rs).
 
 ### Live column order
 

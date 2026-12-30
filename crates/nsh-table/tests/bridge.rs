@@ -289,3 +289,55 @@ fn native_data_flattens_both_fields_in_page_order_including_hidden_columns() {
     assert_eq!(binding.data, expected);
     assert_eq!(schema.columns()[1].cell_of(&rows[2]).text, rows[2].1);
 }
+
+#[test]
+fn native_strings_outlive_dynamic_specs_and_sort_changes() {
+    let key = format!("host-{}-e\u{301}", "地域".repeat(64));
+    let title = format!("{} / {}", "München", "容量".repeat(128));
+    let (column, sort) = {
+        let schema = TableSchema::builder(u32::to_string)
+            .column(col::text(key.clone(), title.clone(), u32::to_string).width(150.0))
+            .build();
+        let mut specs = schema.ordered_columns(&schema.default_preferences());
+        let mut state = TableState::default();
+        state.sorting.entries = vec![SortEntry::desc(key.clone())];
+        let column = to_data_table_column(&specs[0]);
+        let sort = to_data_table_sort(&state).unwrap();
+        specs[0].key.clear();
+        specs[0].title.clear();
+        state.sorting.entries[0].key.clear();
+        (column, sort)
+    };
+    assert_eq!(column.key.as_str(), key.as_str());
+    assert_eq!(column.title.as_ref().unwrap().as_str(), title.as_str());
+    assert_eq!(column.width, Some(Points(150.0)));
+    assert_eq!(from_data_table_sort(&sort), SortEntry::desc(key));
+}
+
+#[test]
+fn hidden_and_reordered_native_columns_keep_exact_unicode_keys() {
+    let keys = ["café", "cafe\u{301}", "東京"];
+    let schema = TableSchema::builder(u32::to_string)
+        .columns(keys.map(|key| col::text(key, format!("{key} · Header"), u32::to_string)))
+        .build();
+    let mut state = TableState {
+        columns: schema.default_preferences(),
+        ..Default::default()
+    };
+    state.columns.order.reverse();
+    assert!(state.columns.toggle_visibility(keys[1]));
+    let rows = [7];
+    let page = evaluate(&schema, &rows, &state, ProcessingMode::Client);
+    let binding = bind_data_table(&schema, &rows, &state, &page);
+    assert_eq!(binding.columns.len(), keys.len());
+    for (position, key) in keys.into_iter().rev().enumerate() {
+        let column = &binding.columns[position];
+        assert_eq!(column.key.as_str(), key);
+        assert_eq!(binding.column_order[position], column.key);
+        assert_eq!(
+            column.title.as_ref().unwrap().as_str(),
+            format!("{key} · Header")
+        );
+        assert_eq!(column.hidden, key == keys[1]);
+    }
+}

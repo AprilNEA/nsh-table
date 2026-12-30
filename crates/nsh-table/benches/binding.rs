@@ -71,4 +71,45 @@ fn measure(size: usize) {
 fn main() {
     measure(128);
     measure(10_000);
+    measure_columns(13);
+    measure_columns(1_024);
+}
+
+// With no rows the cost is column metadata and native column registration.
+fn measure_columns(count: usize) {
+    let schema = TableSchema::builder(u32::to_string)
+        .columns((0..count).map(|i| {
+            col::text(
+                format!("column-{i}"),
+                format!("Region {i} · 容量"),
+                u32::to_string,
+            )
+        }))
+        .build();
+    let mut state = TableState {
+        columns: schema.default_preferences(),
+        ..Default::default()
+    };
+    state.columns.order.reverse();
+    state.sorting.toggle("column-0", false);
+    let page = evaluate(&schema, &[], &state, ProcessingMode::Client);
+    let bind = || bind_data_table(&schema, &[], &state, &page);
+    let result = bind();
+    assert_eq!(result.columns.len(), count);
+    assert_eq!(result.sort.unwrap().key, "column-0");
+    for (i, column) in (0..count).rev().zip(result.columns) {
+        assert_eq!(column.key.as_str(), format!("column-{i}"));
+        assert_eq!(column.title.unwrap().as_str(), format!("Region {i} · 容量"));
+    }
+    let mut samples = [std::time::Duration::ZERO; 11];
+    for elapsed in &mut samples {
+        let start = Instant::now();
+        black_box(bind());
+        *elapsed = start.elapsed();
+    }
+    samples.sort_unstable();
+    println!(
+        "  NSH: {count} columns, no rows {:.3} us",
+        samples[samples.len() / 2].as_secs_f64() * 1e6
+    );
 }

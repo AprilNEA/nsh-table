@@ -82,6 +82,10 @@ let table = table.render_column("health", |cell| {
 
 The adapter attaches the same renderer to the matching key after a move or visibility change. Chain calls for different keys; the last call for a key wins. A column renderer takes precedence over `render_cell`, regardless of call order. Without either, NSH draws native text. Returning `None` from either callback creates a single-line text element; it does not delegate to another renderer or opt back into native drawing. Native data still includes text for every column. Only custom cells need a second read for structured `CellInfo`.
 
+### Native column strings
+
+The adapter copies dynamic column keys, titles and the primary sort key directly into NSH's shared string storage. The native values do not borrow a temporary resolved column or the table state. Column order uses the same native keys as the definitions, including hidden columns. No case folding or Unicode normalization is applied to keys.
+
 ### Single-line display and copy
 
 `CellContent::full_single_line()` borrows a cell. `into_single_line()` consumes it and can reuse its existing string. Both trim each field, replace runs of Unicode whitespace with a single ASCII space, and join nonempty fields with ` · `. Starting with 0.2.4 this also handles line and paragraph separators, vertical tabs and non-breaking spaces consistently, even without a trailing newline. The native grid receives this flattened value for display, sizing and copy, including for hidden and custom columns. Search, sorting and `CellInfo::content()` still use the original fields.

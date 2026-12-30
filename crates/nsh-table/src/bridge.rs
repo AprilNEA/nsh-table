@@ -1,6 +1,8 @@
 //! Bridge from [`TableSchema`], [`TableState`], and [`TableSnapshot`] to
 //! [`nsh_base::DataTable`].
 
+use std::sync::Arc;
+
 use nsh_base::{
     DataTableAlign, DataTableColumn, DataTableRows, DataTableSort, DataTableSortDirection,
     data_table::ColumnFixed,
@@ -43,11 +45,17 @@ impl DataTableBinding {
     }
 }
 
+// Build dynamic native strings directly from the borrowed bytes. Cloning a
+// String first would copy the text again when converting it to Arc<str>.
+fn shared(text: &str) -> SharedString {
+    Arc::<str>::from(text).into()
+}
+
 /// Converts a single [`ResolvedColumnSpec`] into a [`DataTableColumn`].
 pub fn to_data_table_column(spec: &ResolvedColumnSpec) -> DataTableColumn {
     let mut col = DataTableColumn::default();
-    col.key = SharedString::from(spec.key.clone());
-    col.title = Some(SharedString::from(spec.title.clone()));
+    col.key = shared(&spec.key);
+    col.title = Some(shared(&spec.title));
     col.width = spec.width.map(Points);
     col.min_width = spec.min_width.map(Points);
     col.max_width = spec.max_width.map(Points);
@@ -76,7 +84,7 @@ pub fn to_data_table_column(spec: &ResolvedColumnSpec) -> DataTableColumn {
 pub fn to_data_table_sort(state: &TableState) -> Option<DataTableSort> {
     let primary = state.sorting.primary()?;
     let mut sort = DataTableSort::default();
-    sort.key = SharedString::from(primary.key.clone());
+    sort.key = shared(&primary.key);
     sort.direction = match primary.direction {
         SortDirection::Asc => DataTableSortDirection::Ascending,
         SortDirection::Desc => DataTableSortDirection::Descending,
@@ -100,7 +108,10 @@ pub(crate) fn native_columns<T: 'static>(
     prefs: &ColumnPreferences,
 ) -> Vec<DataTableColumn> {
     let resolved = schema.ordered_columns(prefs);
-    resolved.iter().map(to_data_table_column).collect()
+    resolved
+        .into_iter()
+        .map(|spec| to_data_table_column(&spec))
+        .collect()
 }
 
 pub(crate) fn native_rows<T: 'static>(
