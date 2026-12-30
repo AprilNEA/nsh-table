@@ -152,8 +152,14 @@ impl<'a, T, K: Eq + Hash> GroupedSnapshot<'a, T, K> {
                 });
             }
         }
-        let mut keys = HashMap::new();
-        let mut members: Vec<Vec<GroupRow<'a, T>>> = Vec::new();
+        let total = snapshot.visible_indices.len();
+        // Keep the initial guess small: a large window can have just one key.
+        let initial = total.min(16).min(2048 / size_of::<(K, usize)>());
+        // Require more evidence for a larger window. A short burst of new
+        // keys near the beginning need not represent the rest of the rows.
+        let sample = (total / 16).max(64);
+        let mut keys = HashMap::with_capacity(initial);
+        let mut members: Vec<Vec<GroupRow<'a, T>>> = Vec::with_capacity(initial);
         for (snapshot_index, &source_index) in snapshot.visible_indices.iter().enumerate() {
             // Every source index has been validated against this immutable slice.
             let row = &rows[source_index];
@@ -163,6 +169,13 @@ impl<'a, T, K: Eq + Hash> GroupedSnapshot<'a, T, K> {
                     let index = members.len();
                     members.push(Vec::new());
                     entry.insert(index);
+                    // Estimate once, only for dense keys. Bound the requested
+                    // entry payload; the hash table rounds its own capacity.
+                    if members.len() == sample && snapshot_index < sample * 6 {
+                        let seen = snapshot_index + 1;
+                        let extra = (total - seen).saturating_mul(sample) / seen;
+                        keys.reserve(extra.min((2 * 1024 * 1024) / size_of::<(K, usize)>()));
+                    }
                     index
                 }
             };

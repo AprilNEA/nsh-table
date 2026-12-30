@@ -1,13 +1,15 @@
 //! Local medians on fixed inputs: `cargo bench -p nsh-table-core --bench workflows`.
 
+#[path = "workflows/group.rs"]
+mod group;
 #[path = "workflows/layout.rs"]
 mod layout;
 #[path = "workflows/tree.rs"]
 mod tree;
 
 use nsh_table_core::{
-    CellEdit, ColumnFacet, GroupedSnapshot, PaginationState, ProcessingMode, RowSelectionState,
-    SortEntry, TableSchema, TableState, col, commit_edits, evaluate,
+    CellEdit, ColumnFacet, PaginationState, ProcessingMode, RowSelectionState, SortEntry,
+    TableSchema, TableState, col, commit_edits, evaluate,
 };
 use std::{hint::black_box, time::Instant};
 
@@ -372,14 +374,7 @@ fn main() {
                 .map(|id| state.selection.is_selected(id))
                 .collect::<Vec<_>>()
         });
-        measure("groups: 16 keys + totals", || {
-            let groups = GroupedSnapshot::new(&rows, &snapshot, |r| r.load % 16).unwrap();
-            groups
-                .groups()
-                .iter()
-                .map(|g| g.fold(0_u64, |n, row| n + u64::from(row.row.load)))
-                .collect::<Vec<_>>()
-        });
+        group::run(&rows, &snapshot);
         tree::run(&rows, &snapshot);
         let edits = [CellEdit::new("42", "load", "17")];
         measure("edit: resolve + commit one row", || {

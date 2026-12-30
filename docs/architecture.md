@@ -119,7 +119,7 @@ For a compact list, resolve `schema.visible_columns(&state.columns)` once per la
 
 ## Grouping and hierarchy
 
-`GroupedSnapshot::new(&rows, &snapshot, |r| r.region.as_str())` groups by first appearance. `Group::fold` works on typed, borrowed rows, including collapsed members. Use a snapshot without client pagination for totals over all matches. A server window cannot supply global aggregates.
+`GroupedSnapshot::new(&rows, &snapshot, |r| r.region.as_str())` groups by first appearance. Each visible entry is checked before the first key lookup. The accessor runs once per entry in snapshot order. Equal keys retain the first key instance, and `Group::rows` returns a contiguous slice even for a single member. `Group::fold` works on typed, borrowed rows, including collapsed members. Use a snapshot without client pagination for totals over all matches. A server window cannot supply global aggregates.
 
 `TreeSnapshot::new(&rows, &snapshot, |r| r.parent.as_deref())` uses stable parent IDs. A missing parent makes a row a root. Roots and siblings stay in snapshot order. Duplicate IDs, bad indices and cycles are errors. Traversal is iterative even for a deep chain. The tree stores a first child and a next sibling per row. An iterator remembers only where to resume after descending into a branch. Calling `items(&expansion).take(25)` does not queue all remaining roots or siblings, even for a wide forest.
 
