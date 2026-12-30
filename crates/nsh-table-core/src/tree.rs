@@ -56,8 +56,17 @@ pub struct TreeRow<'a, T> {
 pub struct TreeSnapshot<'a, T> {
     rows: &'a [T],
     snapshot: &'a TableSnapshot,
-    roots: Vec<usize>,
-    children: Vec<Vec<usize>>,
+    first_root: usize,
+    links: Vec<Links>,
+}
+
+// All real indices address the snapshot's Vec<String> and are strictly smaller.
+const END: usize = usize::MAX;
+
+#[derive(Debug)]
+struct Links {
+    child: usize,
+    sibling: usize,
 }
 
 impl<'a, T> TreeSnapshot<'a, T> {
@@ -80,30 +89,70 @@ impl<'a, T> TreeSnapshot<'a, T> {
                 return Err(TreeError::DuplicateId(id.clone()));
             }
         }
-        let mut roots = Vec::new();
-        let mut children = vec![Vec::new(); ids.len()];
+        // Call the accessor in snapshot order. Temporarily store each parent
+        // in the sibling slot, then prepend in reverse to preserve sibling order.
+        let mut links = Vec::with_capacity(ids.len());
+        let mut parents_before = true;
+        let mut parents_after = true;
         for (i, &source) in indices.iter().enumerate() {
-            match parent_id(&rows[source]).and_then(|key| by_id.get(key.as_ref())) {
-                Some(&parent) => children[parent].push(i),
-                None => roots.push(i),
+            let parent = parent_id(&rows[source]).and_then(|key| by_id.get(key.as_ref()).copied());
+            if let Some(p) = parent {
+                parents_before &= p < i;
+                parents_after &= p > i;
             }
+            links.push(Links {
+                child: END,
+                sibling: parent.unwrap_or(END),
+            });
         }
-        // Every row has at most one parent. Exactly the components containing
-        // a cycle are unreachable from roots. Check iteratively for deep inputs.
-        let mut stack = roots.clone();
-        let mut reached = 0;
-        while let Some(index) = stack.pop() {
-            reached += 1;
-            stack.extend(children[index].iter().copied());
+        drop(by_id);
+        let mut first_root = END;
+        for i in (0..links.len()).rev() {
+            let parent = links[i].sibling;
+            let head = if parent == END {
+                &mut first_root
+            } else {
+                &mut links[parent].child
+            };
+            links[i].sibling = std::mem::replace(head, i);
         }
-        if reached != ids.len() {
-            return Err(TreeError::Cycle);
-        }
-        Ok(Self {
+        let tree = Self {
             rows,
             snapshot,
-            roots,
-            children,
+            first_root,
+            links,
+        };
+        // Strictly increasing or decreasing parent chains cannot cycle. Otherwise
+        // every component containing a cycle is unreachable from the roots.
+        if !parents_before && !parents_after && tree.walk(|_| true).count() != ids.len() {
+            return Err(TreeError::Cycle);
+        }
+        Ok(tree)
+    }
+
+    // Only save a continuation when descending past a later sibling. A flat
+    // forest, a single chain or a wide star needs no stack allocation at all.
+    fn walk<'s>(
+        &'s self,
+        mut expand: impl FnMut(usize) -> bool + 's,
+    ) -> impl Iterator<Item = (usize, usize, bool)> + 's {
+        let mut later = Vec::new();
+        let mut next = (self.first_root, 0);
+        std::iter::from_fn(move || {
+            let (i, depth) = next;
+            let link = self.links.get(i)?;
+            let expanded = link.child != END && expand(i);
+            next = if expanded {
+                if link.sibling != END {
+                    later.push((link.sibling, depth));
+                }
+                (link.child, depth + 1)
+            } else if link.sibling != END {
+                (link.sibling, depth)
+            } else {
+                later.pop().unwrap_or((END, 0))
+            };
+            Some((i, depth, expanded))
         })
     }
 
@@ -112,25 +161,19 @@ impl<'a, T> TreeSnapshot<'a, T> {
         &'s self,
         expansion: &'s Expansion<String>,
     ) -> impl Iterator<Item = TreeRow<'a, T>> + 's {
-        let mut stack: Vec<_> = self.roots.iter().rev().map(|&i| (i, 0)).collect();
-        std::iter::from_fn(move || {
-            let (i, depth) = stack.pop()?;
-            let id = self.snapshot.visible_ids[i].as_str();
-            let source_index = self.snapshot.visible_indices[i];
-            let children = &self.children[i];
-            let has_children = !children.is_empty();
-            let expanded = has_children && expansion.is_expanded(id);
-            if expanded {
-                stack.extend(children.iter().rev().map(|&child| (child, depth + 1)));
-            }
-            Some(TreeRow {
-                id,
-                row: &self.rows[source_index],
-                source_index,
-                depth,
-                has_children,
-                expanded,
+        self.walk(|i| expansion.is_expanded(self.snapshot.visible_ids[i].as_str()))
+            .map(move |(i, depth, expanded)| {
+                let id = self.snapshot.visible_ids[i].as_str();
+                let source_index = self.snapshot.visible_indices[i];
+                let has_children = self.links[i].child != END;
+                TreeRow {
+                    id,
+                    row: &self.rows[source_index],
+                    source_index,
+                    depth,
+                    has_children,
+                    expanded,
+                }
             })
-        })
     }
 }

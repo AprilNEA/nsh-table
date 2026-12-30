@@ -126,3 +126,85 @@ fn deep_forest_traversal_does_not_use_the_call_stack() {
         rows.len() - 1
     );
 }
+
+#[test]
+fn interleaved_traversals_resume_the_right_sibling_at_each_depth() {
+    let rows = [
+        Node("a", None),
+        Node("a1", Some("a")),
+        Node("a2", Some("a")),
+        Node("b", Some("unloaded")),
+        Node("a11", Some("a1")),
+        Node("a111", Some("a11")),
+        Node("a12", Some("a1")),
+    ];
+    let mut snap = snapshot(&rows);
+    snap.visible_indices = vec![4, 1, 0, 6, 3, 2, 5];
+    snap.visible_ids = snap
+        .visible_indices
+        .iter()
+        .map(|&i| rows[i].0.into())
+        .collect();
+    let mut calls = Vec::new();
+    let tree = TreeSnapshot::new(&rows, &snap, |row| {
+        calls.push(row.0);
+        row.1
+    })
+    .unwrap();
+    assert_eq!(calls, snap.visible_ids);
+    let all = Expansion::default();
+    let mut some = Expansion::default();
+    some.set_expanded("a1".into(), false);
+    let mut walk = tree.items(&all);
+    let first = walk.next().unwrap();
+    assert!(std::ptr::eq(first.row, &rows[0]));
+    assert!(first.has_children && first.expanded);
+    assert_eq!(
+        tree.items(&some)
+            .map(|r| (r.id, r.depth, r.expanded))
+            .collect::<Vec<_>>(),
+        [
+            ("a", 0, true),
+            ("a1", 1, false),
+            ("a2", 1, false),
+            ("b", 0, false),
+        ]
+    );
+    assert_eq!(
+        walk.by_ref().map(|r| (r.id, r.depth)).collect::<Vec<_>>(),
+        [
+            ("a1", 1),
+            ("a11", 2),
+            ("a111", 3),
+            ("a12", 2),
+            ("a2", 1),
+            ("b", 0),
+        ]
+    );
+    assert!(walk.next().is_none());
+}
+
+#[test]
+fn invalid_addresses_and_duplicate_ids_precede_parent_access_even_with_cycles() {
+    let rows = [Node("a", Some("b")), Node("b", Some("a")), Node("ok", None)];
+    let mut snap = snapshot(&rows);
+    let mut calls = 0;
+    let result = TreeSnapshot::new(&rows, &snap, |row| {
+        calls += 1;
+        row.1
+    });
+    assert_eq!(result.unwrap_err(), TreeError::Cycle);
+    assert_eq!(calls, rows.len());
+    snap.visible_ids[1] = "a".into();
+    snap.visible_indices[2] = usize::MAX;
+    let never = |_: &Node| -> Option<&str> { panic!("invalid snapshot must be rejected first") };
+    assert_eq!(
+        TreeSnapshot::new(&rows, &snap, never).unwrap_err(),
+        TreeError::InvalidSnapshot
+    );
+    snap.visible_indices[2] = 2;
+    assert_eq!(
+        TreeSnapshot::new(&rows, &snap, never).unwrap_err(),
+        TreeError::DuplicateId("a".into())
+    );
+}

@@ -121,7 +121,7 @@ For a compact list, resolve `schema.visible_columns(&state.columns)` once per la
 
 `GroupedSnapshot::new(&rows, &snapshot, |r| r.region.as_str())` groups by first appearance. `Group::fold` works on typed, borrowed rows, including collapsed members. Use a snapshot without client pagination for totals over all matches. A server window cannot supply global aggregates.
 
-`TreeSnapshot::new(&rows, &snapshot, |r| r.parent.as_deref())` uses stable parent IDs. A missing parent makes a row a root. Roots and siblings stay in snapshot order. Duplicate IDs, bad indices and cycles are errors. Traversal is iterative even for a deep chain.
+`TreeSnapshot::new(&rows, &snapshot, |r| r.parent.as_deref())` uses stable parent IDs. A missing parent makes a row a root. Roots and siblings stay in snapshot order. Duplicate IDs, bad indices and cycles are errors. Traversal is iterative even for a deep chain. The tree stores a first child and a next sibling per row. An iterator remembers only where to resume after descending into a branch. Calling `items(&expansion).take(25)` does not queue all remaining roots or siblings, even for a wide forest.
 
 Both projections use caller-owned `Expansion` and emit local display items. They do not rewrite the query, insert synthetic IDs into selection, or turn group headers into server offsets. The application decides how to render those items.
 
