@@ -72,6 +72,10 @@ let table = table.render_column("health", |cell| {
 
 The adapter attaches the same renderer to the matching key after a move or visibility change. Chain calls for different keys; the last call for a key wins. A column renderer takes precedence over `render_cell`, regardless of call order. Without either, NSH draws native text. Returning `None` from either callback creates a single-line text element; it does not delegate to another renderer or opt back into native drawing. Native data still includes text for every column. Only custom cells need a second read for structured `CellInfo`.
 
+### Single-line display and copy
+
+`CellContent::full_single_line()` borrows a cell. `into_single_line()` consumes it and can reuse its existing string. Both trim each field, replace runs of Unicode whitespace with a single ASCII space, and join nonempty fields with ` · `. Starting with 0.2.4 this also handles line and paragraph separators, vertical tabs and non-breaking spaces consistently, even without a trailing newline. The native grid receives this flattened value for display, sizing and copy, including for hidden and custom columns. Search, sorting and `CellInfo::content()` still use the original fields.
+
 ### Column order compatibility
 
 NSH follows the sequence of keys in `columns` within each fixed zone. The adapter writes the complete order back after a drag, including hidden columns. If the user then resets a saved layout, the input sequence changes and the mounted grid reorders. Resized widths follow their keys. Do not retain a definition index across a move.
@@ -119,4 +123,5 @@ Only the commit operation needs `T: Clone`. The guarantee covers independent row
 
 - Run `cargo run -p nsh-table --example fleet_workflow` for the [desktop workflow](../crates/nsh-table/examples/fleet_workflow.rs) under NSH Headless. The [interaction tests](../crates/nsh-table/tests/workflows.rs) exercise input and reactive updates, not visual appearance.
 - Run `cargo bench -p nsh-table-core --bench workflows` for 10k and 100k rows. Compare medians on the same machine. The [retained-grid tests](../crates/nsh-table/tests/reactive.rs) also count accessor calls so selection and resizing cannot silently reprocess the full dataset.
+- Run `cargo bench -p nsh-table --bench binding` to time one-shot native data projection for four columns, including a hidden column. It excludes query evaluation, layout and painting.
 - Before a stable release, review the public API and saved-data compatibility, check the declared minimum toolchains, and verify keyboard, focus and visuals in a desktop application. Keep upstream-only features opt-in until a released NSH build passes the same interaction suite.

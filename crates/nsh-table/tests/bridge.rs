@@ -256,3 +256,36 @@ fn full_move_order_reconciles_stale_duplicate_keys_and_pin_zones() {
     apply_column_move(&mut state, &schema, &event);
     assert_eq!(state.columns.order, ["name", "kernel", "cpu", "region"]);
 }
+
+#[test]
+fn native_data_flattens_both_fields_in_page_order_including_hidden_columns() {
+    type Row = (&'static str, &'static str, &'static str);
+    let schema = TableSchema::builder(|r: &Row| r.0.to_string())
+        .column(col::text("host", "Host", |r: &Row| r.0.to_owned()))
+        .column(
+            col::status("status", "Status", |r: &Row| {
+                CellContent::badge(r.1, StatusTone::Info).with_secondary(r.2)
+            })
+            .hidden(),
+        )
+        .build();
+    let rows = [
+        ("host-3", "idle", "\t "),
+        ("host-2", "\u{2028}", " healthy \n"),
+        ("host-1", "primary\u{2028}label", "a\u{a0}\u{a0}b"),
+    ];
+    let mut state = TableState {
+        columns: schema.default_preferences(),
+        pagination: Some(PaginationState::new(2)),
+        ..TableState::default()
+    };
+    state.sorting.toggle("host", false);
+    let page = evaluate(&schema, &rows, &state, ProcessingMode::Client);
+    let binding = bind_data_table(&schema, &rows, &state, &page);
+    let expected = nsh_base::DataTableRows::new(2)
+        .texts("host", ["host-1", "host-2"])
+        .texts("status", ["primary label · a b", "healthy"]);
+    assert!(binding.columns[1].hidden);
+    assert_eq!(binding.data, expected);
+    assert_eq!(schema.columns()[1].cell_of(&rows[2]).text, rows[2].1);
+}

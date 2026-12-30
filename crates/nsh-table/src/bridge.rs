@@ -112,7 +112,7 @@ pub(crate) fn native_rows<T: 'static>(
     for col in schema.columns() {
         let texts = indices
             .iter()
-            .map(|&idx| col.cell_of(&rows[idx]).full_single_line());
+            .map(|&idx| col.cell_of(&rows[idx]).into_single_line());
         data = data.texts(col.key.as_str(), texts);
     }
     data
