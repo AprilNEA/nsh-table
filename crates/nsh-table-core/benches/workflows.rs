@@ -1,13 +1,14 @@
-//! Run with `cargo bench -p nsh-table-core --bench workflows`.
-//! Fixed inputs and medians for local comparisons, not latency promises.
+//! Local medians on fixed inputs: `cargo bench -p nsh-table-core --bench workflows`.
 
-use std::{hint::black_box, time::Instant};
+#[path = "workflows/layout.rs"]
+mod layout;
 
 use nsh_table_core::{
     CellEdit, ColumnFacet, Expansion, GroupedSnapshot, PaginationState, ProcessingMode,
     RowSelectionState, SortEntry, TableSchema, TableState, TreeSnapshot, col, commit_edits,
     evaluate,
 };
+use std::{hint::black_box, time::Instant};
 
 #[derive(Clone)]
 struct Row {
@@ -394,4 +395,5 @@ fn main() {
     }
     measure_repeated_prefix();
     measure_batch_edits();
+    layout::run();
 }

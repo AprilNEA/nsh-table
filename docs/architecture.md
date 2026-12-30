@@ -88,6 +88,8 @@ NSH follows the sequence of keys in `columns` within each fixed zone. The adapte
 
 `DataTableBinding::column_order` remains available for inspection; it is not a native prop. The public move helper also accepts visible-only payloads, preserving hidden anchors.
 
+`ordered_columns` and `visible_columns` reconcile against borrowed definitions without creating an owned preferences snapshot or a persistent key index. New keys follow saved keys within each pin zone. Hidden keys still occupy slots for `move_by`, which stops at the zone boundary even for extreme signed offsets. `ordered_columns` drops invalid user widths before applying the schema defaults; `resolved_columns` uses the supplied preferences as-is in definition order.
+
 Run the retained-grid regressions with the published dependencies:
 
 ```sh

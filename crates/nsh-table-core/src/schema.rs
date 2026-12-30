@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::{
     column::{ColumnDef, ColumnDefaults, DetailField, DetailPlacement, ResolvedColumnSpec},
     filter::FilterField,
-    preferences::{ColumnDescriptor, ColumnPreferences},
+    preferences::{ColumnDescriptor, ColumnPreferences, layout},
 };
 
 type RowIdExtractor<T> = Arc<dyn Fn(&T) -> String + Send + Sync>;
@@ -61,12 +61,12 @@ impl<T: 'static> TableSchema<T> {
 
     /// Default [`ColumnPreferences`] derived from this schema.
     pub fn default_preferences(&self) -> ColumnPreferences {
-        ColumnPreferences::from_defaults(&self.descriptors())
+        layout::defaults(&self.columns)
     }
 
     /// Reconciles persisted user preferences against this schema.
     pub fn reconcile_preferences(&self, saved: &ColumnPreferences) -> ColumnPreferences {
-        saved.reconcile(&self.descriptors())
+        layout::reconcile(&self.columns, saved, saved.order.iter().map(String::as_str))
     }
 
     /// Generates resolved column specs in **schema definition order** with
@@ -75,7 +75,13 @@ impl<T: 'static> TableSchema<T> {
     pub fn resolved_columns(&self, prefs: &ColumnPreferences) -> Vec<ResolvedColumnSpec> {
         self.columns
             .iter()
-            .map(|col| self.resolve_one(col, prefs))
+            .map(|col| {
+                self.resolve_one(
+                    col,
+                    prefs.is_visible(&col.key),
+                    prefs.widths.get(&col.key).copied(),
+                )
+            })
             .collect()
     }
 
@@ -83,14 +89,9 @@ impl<T: 'static> TableSchema<T> {
     /// reconciled against this schema, hidden columns included. Useful for native
     /// column definitions, Column Chooser lists, narrow card views, and exports.
     pub fn ordered_columns(&self, prefs: &ColumnPreferences) -> Vec<ResolvedColumnSpec> {
-        let reconciled = self.reconcile_preferences(prefs);
-        reconciled
-            .order
-            .iter()
-            .filter_map(|key| {
-                self.column(key)
-                    .map(|col| self.resolve_one(col, &reconciled))
-            })
+        layout::arrange(&self.columns, prefs, prefs.order.iter().map(String::as_str))
+            .into_iter()
+            .map(|s| self.resolve_one(s.column, s.visible, layout::width(prefs, &s.column.key)))
             .collect()
     }
 
@@ -113,12 +114,10 @@ impl<T: 'static> TableSchema<T> {
     /// assert_eq!(fields, [("Host", row)]);
     /// ```
     pub fn visible_columns(&self, prefs: &ColumnPreferences) -> Vec<&ColumnDef<T>> {
-        let reconciled = self.reconcile_preferences(prefs);
-        reconciled
-            .order
-            .iter()
-            .filter(|key| reconciled.is_visible(key))
-            .filter_map(|key| self.column(key))
+        layout::arrange(&self.columns, prefs, prefs.order.iter().map(String::as_str))
+            .into_iter()
+            .filter(|s| s.visible)
+            .map(|s| s.column)
             .collect()
     }
 
@@ -158,17 +157,17 @@ impl<T: 'static> TableSchema<T> {
             .collect()
     }
 
-    fn resolve_one(&self, col: &ColumnDef<T>, prefs: &ColumnPreferences) -> ResolvedColumnSpec {
+    fn resolve_one(
+        &self,
+        col: &ColumnDef<T>,
+        visible: bool,
+        width: Option<f32>,
+    ) -> ResolvedColumnSpec {
         ResolvedColumnSpec {
             key: col.key.clone(),
             title: col.title.clone(),
             description: col.description.clone(),
-            width: prefs
-                .widths
-                .get(&col.key)
-                .copied()
-                .or(col.width)
-                .or(self.defaults.width),
+            width: width.or(col.width).or(self.defaults.width),
             min_width: col.min_width.or(self.defaults.min_width),
             max_width: col.max_width.or(self.defaults.max_width),
             fit_padding: col.fit_padding.or(self.defaults.fit_padding),
@@ -176,7 +175,7 @@ impl<T: 'static> TableSchema<T> {
             auto_fit: col.auto_fit,
             align: col.align,
             fixed: col.fixed,
-            hidden: !prefs.is_visible(&col.key),
+            hidden: !visible,
             sortable: col.is_sortable(),
             resizable: col.resizable.or(self.defaults.resizable),
             movable: col.movable.or(self.defaults.movable),

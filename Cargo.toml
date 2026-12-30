@@ -6,7 +6,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.7"
+version = "0.2.8"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/AprilNEA/nsh-table"
@@ -20,7 +20,7 @@ unreachable_pub = "deny"
 private_interfaces = "deny"
 
 [workspace.dependencies]
-nsh-table-core = { version = "0.2.7", path = "crates/nsh-table-core" }
+nsh-table-core = { version = "0.2.8", path = "crates/nsh-table-core" }
 nsh-base = { version = "0.11.1", default-features = false }
 nsh-core = "0.11.1"
 nsh-engine = { version = "0.11.1", default-features = false }

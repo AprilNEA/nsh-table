@@ -1,6 +1,8 @@
 //! Schema-evolution-safe column preferences (`order`, `visibility`, `widths`).
 
-use std::collections::{BTreeMap, BTreeSet};
+pub(crate) mod layout;
+
+use std::collections::{BTreeMap, HashMap};
 
 /// Lightweight metadata needed to reconcile persisted preferences against the current schema.
 #[derive(Debug, Clone, PartialEq)]
@@ -52,18 +54,7 @@ pub struct ColumnPreferences {
 impl ColumnPreferences {
     /// Builds default preferences directly from a schema's column descriptors.
     pub fn from_defaults(columns: &[ColumnDescriptor]) -> Self {
-        let mut order: Vec<String> = columns.iter().map(|c| c.key.clone()).collect();
-        sort_keys_by_zone(&mut order, columns);
-        let mut visibility: BTreeMap<String, bool> = columns
-            .iter()
-            .map(|c| (c.key.clone(), !c.default_hidden))
-            .collect();
-        ensure_at_least_one_visible(&order, columns, &mut visibility);
-        Self {
-            order,
-            visibility,
-            widths: BTreeMap::new(),
-        }
+        layout::defaults(columns)
     }
 
     /// Reconciles persisted preferences against an evolved schema:
@@ -73,45 +64,7 @@ impl ColumnPreferences {
     /// - Enforces zone invariants (`Left` -> `None` -> `Right`).
     /// - Guarantees at least one visible column.
     pub fn reconcile(&self, columns: &[ColumnDescriptor]) -> Self {
-        let valid: BTreeSet<&str> = columns.iter().map(|c| c.key.as_str()).collect();
-        let mut seen = BTreeSet::new();
-        let mut order = Vec::with_capacity(columns.len());
-
-        for key in &self.order {
-            if valid.contains(key.as_str()) && seen.insert(key.clone()) {
-                order.push(key.clone());
-            }
-        }
-        for col in columns {
-            if seen.insert(col.key.clone()) {
-                order.push(col.key.clone());
-            }
-        }
-        sort_keys_by_zone(&mut order, columns);
-
-        let mut visibility = BTreeMap::new();
-        for col in columns {
-            let visible = self
-                .visibility
-                .get(&col.key)
-                .copied()
-                .unwrap_or(!col.default_hidden);
-            visibility.insert(col.key.clone(), visible);
-        }
-        ensure_at_least_one_visible(&order, columns, &mut visibility);
-
-        let widths = self
-            .widths
-            .iter()
-            .filter(|(k, w)| valid.contains(k.as_str()) && w.is_finite() && **w > 0.0)
-            .map(|(k, w)| (k.clone(), *w))
-            .collect();
-
-        Self {
-            order,
-            visibility,
-            widths,
-        }
+        layout::reconcile(columns, self, self.order.iter().map(String::as_str))
     }
 
     /// Returns whether `key` is currently visible.
@@ -170,52 +123,71 @@ impl ColumnPreferences {
         let Some(pos) = self.order.iter().position(|k| k == key) else {
             return false;
         };
+        if delta.unsigned_abs() > 8 && columns.iter().all(|c| c.fixed == ColumnPin::None) {
+            let target = pos.saturating_add_signed(delta).min(self.order.len() - 1);
+            return self.move_to(pos, target);
+        }
         let pin = pin_of(columns, key);
-        let zone_indices: Vec<usize> = self
-            .order
-            .iter()
-            .enumerate()
-            .filter(|(_, k)| pin_of(columns, k) == pin)
-            .map(|(i, _)| i)
-            .collect();
-        let Some(zone_pos) = zone_indices.iter().position(|&i| i == pos) else {
+        // Keyboard moves normally need only the immediate neighbor. Build a
+        // borrowed index only for longer scans, including unnormalized orders.
+        let mut index = None;
+        let mut scanned = 0;
+        let mut same_zone = |&i: &usize| {
+            if scanned == 8 && columns.len() > 16 {
+                let mut pins = HashMap::with_capacity(columns.len());
+                for column in columns {
+                    pins.entry(column.key.as_str()).or_insert(column.fixed);
+                }
+                index = Some(pins);
+            }
+            scanned += 1;
+            let other = self.order[i].as_str();
+            match &index {
+                Some(pins) => pins.get(other).copied().unwrap_or_default() == pin,
+                None => pin_of(columns, other) == pin,
+            }
+        };
+        let steps = delta.unsigned_abs();
+        let target = if delta < 0 {
+            (0..pos).rev().filter(&mut same_zone).take(steps).last()
+        } else {
+            (pos + 1..self.order.len())
+                .filter(same_zone)
+                .take(steps)
+                .last()
+        };
+        let Some(target) = target else {
             return false;
         };
-        let target_zone_pos = (zone_pos as isize + delta)
-            .clamp(0, zone_indices.len().saturating_sub(1) as isize)
-            as usize;
-        if target_zone_pos == zone_pos {
-            return false;
+        self.move_to(pos, target)
+    }
+
+    fn move_to(&mut self, pos: usize, target: usize) -> bool {
+        match pos.cmp(&target) {
+            std::cmp::Ordering::Less => self.order[pos..=target].rotate_left(1),
+            std::cmp::Ordering::Greater => self.order[target..=pos].rotate_right(1),
+            std::cmp::Ordering::Equal => return false,
         }
-        let target_pos = zone_indices[target_zone_pos];
-        let moved = self.order.remove(pos);
-        self.order.insert(target_pos, moved);
         true
     }
 
     /// Merges a visible-only order (for example from a drag-reorder event) back
     /// into the full `order` while keeping hidden columns anchored in place.
     pub fn apply_visible_order(&mut self, visible_keys: &[String], columns: &[ColumnDescriptor]) {
-        let mut iter = visible_keys.iter();
-        let mut next = Vec::with_capacity(self.order.len());
-        let mut used = BTreeSet::new();
-
-        for key in &self.order {
-            if !self.is_visible(key) {
-                next.push(key.clone());
-                used.insert(key.clone());
-            } else if let Some(v) = iter.next() {
-                next.push(v.clone());
-                used.insert(v.clone());
+        let mut original = self.order.iter();
+        let mut visible = visible_keys.iter().map(String::as_str);
+        let order = std::iter::from_fn(|| {
+            for key in original.by_ref() {
+                if !self.is_visible(key) {
+                    return Some(key.as_str());
+                }
+                if let Some(next) = visible.next() {
+                    return Some(next);
+                }
             }
-        }
-        for v in iter {
-            if used.insert(v.clone()) {
-                next.push(v.clone());
-            }
-        }
-        self.order = next;
-        *self = self.reconcile(columns);
+            visible.next()
+        });
+        *self = layout::reconcile(columns, self, order);
     }
 
     /// Records a positive finite user-resized width for `key`.
@@ -242,29 +214,4 @@ fn pin_of(columns: &[ColumnDescriptor], key: &str) -> ColumnPin {
         .find(|c| c.key == key)
         .map(|c| c.fixed)
         .unwrap_or(ColumnPin::None)
-}
-
-fn sort_keys_by_zone(order: &mut [String], columns: &[ColumnDescriptor]) {
-    order.sort_by_key(|k| pin_of(columns, k).zone());
-}
-
-fn ensure_at_least_one_visible(
-    order: &[String],
-    columns: &[ColumnDescriptor],
-    visibility: &mut BTreeMap<String, bool>,
-) {
-    if order.is_empty() {
-        return;
-    }
-    let any_visible = order
-        .iter()
-        .any(|k| visibility.get(k).copied().unwrap_or(false));
-    if any_visible {
-        return;
-    }
-    if let Some(first_default) = columns.iter().find(|c| !c.default_hidden) {
-        visibility.insert(first_default.key.clone(), true);
-    } else if let Some(first) = order.first() {
-        visibility.insert(first.clone(), true);
-    }
 }
