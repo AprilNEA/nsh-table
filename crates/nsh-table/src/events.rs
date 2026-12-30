@@ -59,20 +59,26 @@ pub fn apply_row_press(
     snapshot: &TableSnapshot,
     press: &DataTablePress,
 ) -> Option<RowPressOutcome> {
-    let row_id = snapshot.row_id_at(press.row as usize)?.to_owned();
+    let row_id = snapshot.row_id_at(press.row as usize)?;
+    Some(RowPressOutcome {
+        selection_changed: select_row(state, &snapshot.visible_ids, row_id, press),
+        row_id: row_id.to_owned(),
+    })
+}
 
-    let selection_changed = if press.shift {
-        state.selection.select_range(&snapshot.visible_ids, &row_id);
+pub(crate) fn select_row(
+    state: &mut TableState,
+    ids: &[String],
+    id: &str,
+    press: &DataTablePress,
+) -> bool {
+    if press.shift {
+        state.selection.select_range(ids, id);
         true
     } else if press.platform || press.control {
-        state.selection.toggle(row_id.clone());
+        state.selection.toggle(id);
         true
     } else {
         false
-    };
-
-    Some(RowPressOutcome {
-        row_id,
-        selection_changed,
-    })
+    }
 }

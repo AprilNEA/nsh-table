@@ -1,5 +1,7 @@
 //! Live bindings for a retained NSH `DataTable`.
 
+mod projection;
+
 use std::{collections::HashMap, rc::Rc};
 
 use nsh_base::{
@@ -8,15 +10,17 @@ use nsh_base::{
 };
 use nsh_core::prelude::{Memo, Prop, ReadSignal, Renderer, Signal, computed};
 use nsh_table_core::{
-    CheckState, EmptyKind, FacetMap, ProcessingMode, TableQuery, TableSchema, TableSnapshot,
-    TableState, evaluate,
+    CheckState, EmptyKind, FacetMap, ProcessingMode, TableQuery, TableSchema, TableState,
 };
 
 use crate::{
-    apply_column_move, apply_column_resize, apply_row_press, apply_sort_change,
+    apply_column_move, apply_column_resize, apply_sort_change,
     bridge::{native_columns, native_count, native_rows, to_data_table_sort},
+    events::select_row,
     render::{CellInfo, CellSource, RowInfo},
 };
+
+use projection::{Loaded, Positions};
 
 /// A lightweight handle for a table's toolbar, filters and selection controls.
 /// Reads track the current result inside NSH bindings. The handle lives as long
@@ -24,9 +28,10 @@ use crate::{
 #[derive(Clone, Copy)]
 pub struct TableView {
     query: Memo<TableQuery>,
-    // A projection of the query only. Selection is read from the owner, never
-    // from this memo: toggling an ID must not rerun the query or format cells.
-    model: Memo<TableSnapshot>,
+    // Selection and absolute coordinates are independent of the loaded data.
+    model: Memo<Loaded>,
+    row_count: Memo<usize>,
+    start: Memo<usize>,
     state: Signal<TableState>,
 }
 
@@ -40,32 +45,47 @@ impl TableView {
 
     /// Number of matches before client pagination, or the server's total.
     pub fn filtered_rows(self) -> usize {
-        self.model.with(|m| m.filtered_rows)
+        self.model.with(|m| match m {
+            Loaded::Client(page) => page.filtered_rows,
+            Loaded::Manual(_) => self.row_count.get(),
+        })
     }
 
     /// Distinguishes a filtered result with no matches from an empty dataset.
     pub fn empty_kind(self) -> EmptyKind {
-        self.model.with(|m| m.empty_kind)
+        self.model.with(|m| match m {
+            Loaded::Client(page) => page.empty_kind,
+            // An empty batch need not mean the entire server result is empty.
+            Loaded::Manual(_) if self.row_count.get() > 0 => EmptyKind::NonEmpty,
+            Loaded::Manual(_) if self.query.with(|q| q.filters.is_active()) => {
+                EmptyKind::FilteredEmpty
+            }
+            Loaded::Manual(_) => EmptyKind::EmptyDataset,
+        })
     }
 
     /// Reads facet counts and bounds without copying the result set.
     pub fn with_facets<R>(self, read: impl FnOnce(&FacetMap) -> R) -> R {
-        self.model.with(|m| read(&m.facets))
+        self.model.with(|m| match m {
+            Loaded::Client(page) => read(&page.facets),
+            Loaded::Manual(_) => read(&FacetMap::new()),
+        })
     }
 
     /// The stable ID at a native row coordinate, or `None` outside loaded data.
     pub fn row_id_at(self, row: u32) -> Option<String> {
-        self.model
-            .with(|m| m.row_id_at(row as usize).map(str::to_owned))
+        let local = (row as usize).checked_sub(self.start.get())?;
+        self.model.with(|m| m.ids().get(local).cloned())
     }
 
     /// Reads one row at a native position. Returns `None` outside the loaded
     /// page or server window. Perform writes after this callback returns.
     pub fn with_row_at<R>(self, row: u32, read: impl FnOnce(RowInfo<'_>) -> R) -> Option<R> {
+        let local = (row as usize).checked_sub(self.start.get())?;
         self.model.with(|model| {
             Some(read(RowInfo {
-                id: model.row_id_at(row as usize)?,
-                source_index: model.source_index_at(row as usize)?,
+                id: model.ids().get(local)?,
+                source_index: model.source_index(local),
                 state: self.state,
             }))
         })
@@ -77,13 +97,13 @@ impl TableView {
     pub fn map_loaded_rows<R>(self, mut map: impl FnMut(RowInfo<'_>) -> R) -> Vec<R> {
         self.model.with(|model| {
             model
-                .visible_ids
+                .ids()
                 .iter()
-                .zip(&model.visible_indices)
-                .map(|(id, &source_index)| {
+                .enumerate()
+                .map(|(slot, id)| {
                     map(RowInfo {
                         id,
-                        source_index,
+                        source_index: model.source_index(slot),
                         state: self.state,
                     })
                 })
@@ -93,42 +113,18 @@ impl TableView {
 
     /// Checkbox state for just the loaded page, not off-page selections.
     pub fn select_all_state(self) -> CheckState {
-        self.model.with(|m| {
-            self.state
-                .with(|s| s.selection.header_state(&m.visible_ids))
-        })
+        self.model
+            .with(|m| self.state.with(|s| s.selection.header_state(m.ids())))
     }
 
     /// Toggles selection on the loaded page without clearing off-page IDs.
     pub fn toggle_all_visible(self) {
         self.model.with_untracked(|m| {
-            if !m.visible_ids.is_empty() {
+            if !m.ids().is_empty() {
                 self.state
-                    .update(|s| s.selection.toggle_all_visible(&m.visible_ids));
+                    .update(|s| s.selection.toggle_all_visible(m.ids()));
             }
         });
-    }
-}
-
-// Keep the exact projection order, without copying a consecutive page or
-// manual window into a second vector. Equal endpoints alone are not enough.
-#[derive(PartialEq)]
-enum Positions {
-    Window(std::ops::Range<usize>),
-    Gather(Box<[usize]>),
-}
-
-impl Positions {
-    fn from_snapshot(snapshot: &TableSnapshot) -> Self {
-        let indices = &snapshot.visible_indices;
-        let start = indices.first().copied().unwrap_or(0);
-        if let Some(end) = start.checked_add(indices.len())
-            && indices.iter().copied().eq(start..end)
-        {
-            Self::Window(start..end)
-        } else {
-            Self::Gather(indices.as_slice().into())
-        }
     }
 }
 
@@ -186,17 +182,16 @@ impl ReactiveTable {
     ) -> Self {
         let schema = schema.into();
         let mode = mode.into();
+        let start = computed(move || match mode.get() {
+            ProcessingMode::Client => 0,
+            ProcessingMode::Manual { data_start, .. } => data_start,
+        });
         let query = computed(move || state.with(TableState::query));
-        let model = {
-            let schema = Rc::clone(&schema);
-            computed(move || {
-                // Track only query intent. Borrow its backing state instead of
-                // cloning filters and sort keys again for every incoming batch.
-                query.with(|_| ());
-                let mode = mode.get();
-                rows.with(|data| state.with_untracked(|s| evaluate(&schema, data, s, mode)))
-            })
-        };
+        let model = Loaded::bind(Rc::clone(&schema), rows, state, query, mode);
+        let row_count = computed(move || match mode.get() {
+            ProcessingMode::Client => model.with(|m| m.ids().len()),
+            ProcessingMode::Manual { total_rows, .. } => total_rows,
+        });
 
         // A columns update cancels active native gestures. Track only layout
         // intent, not widths (reported on every resize step) or query state.
@@ -217,7 +212,7 @@ impl ReactiveTable {
             // Keep content and accessor signals live, even when IDs, positions
             // and formatted values did not change. Counts, offsets and facets
             // alone do not determine the native text.
-            let positions = computed(move || model.with(Positions::from_snapshot));
+            let positions = computed(move || model.with(Loaded::positions));
             move || {
                 rows.with(|data| {
                     positions.with(|positions| match positions {
@@ -232,8 +227,8 @@ impl ReactiveTable {
         let element = data_table()
             .data(data)
             .sort(move || state.with(to_data_table_sort))
-            .row_count(move || Some(native_count(model.with(|m| m.row_count))))
-            .data_start(move || native_count(model.with(|m| m.data_start)))
+            .row_count(move || Some(native_count(row_count.get())))
+            .data_start(move || native_count(start.get()))
             .select_on_modifier_press(false)
             .on_sort_change(move |sort: &Option<DataTableSort>| {
                 state.update(|s| apply_sort_change(s, sort.as_ref()));
@@ -253,6 +248,8 @@ impl ReactiveTable {
             view: TableView {
                 query,
                 model,
+                row_count,
+                start,
                 state,
             },
             activate: None,
@@ -324,10 +321,14 @@ impl ReactiveTable {
         let on_press = activate.clone();
         let element = element.on_row_press(move |press: &DataTablePress| {
             if press.shift || press.control || press.platform {
+                let Some(local) = (press.row as usize).checked_sub(view.start.get_untracked())
+                else {
+                    return;
+                };
                 view.model.with_untracked(|model| {
-                    if model.row_id_at(press.row as usize).is_some() {
+                    if let Some(id) = model.ids().get(local) {
                         view.state.update(|s| {
-                            apply_row_press(s, model, press);
+                            select_row(s, model.ids(), id, press);
                         });
                     }
                 });
