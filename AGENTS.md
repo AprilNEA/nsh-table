@@ -15,7 +15,7 @@
    - Keep source files concise (target under 400 lines; split before reaching 500).
 5. **Upstream `nsh` compatibility**:
    - Default features of `nsh-table` must compile cleanly against the latest published `nsh-base` / `nsh-core` release on crates.io.
-   - Capabilities not yet in the supported published release live behind explicit opt-in Cargo features. `controlled-column-order` tracks the `columns` key sequence for the merged `longbridge/nsh#7140`; it must also compile on NSH 0.10.1, which lacks live reorder. Never call the abandoned draft `column_order` API.
+   - Keep unreleased NSH capabilities opt-in. In the 0.2 line, use NSH 0.11.1 or compatible: live order follows the `columns` key sequence, and per-column rendering uses `DataTableColumn::render_cell`. Both work without feature flags. The 0.1 line targets NSH 0.10.1. Never call the abandoned draft `column_order` API.
 
 ## Verification Before Finishing
 

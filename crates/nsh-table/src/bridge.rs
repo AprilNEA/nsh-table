@@ -14,9 +14,7 @@ use nsh_table_core::{
 /// Bundle of `nsh_base::DataTable` inputs derived from one schema, state, and snapshot.
 pub struct DataTableBinding {
     /// Column definitions ready for `DataTable::columns`.
-    /// Includes hidden columns in reconciled preference order. Reordering
-    /// these definitions is the order input supported by longbridge/nsh#7140.
-    /// Published nsh-base 0.10.1 only applies this order at mount.
+    /// NSH follows this key sequence, including hidden columns.
     pub columns: Vec<DataTableColumn>,
     /// Complete model column order (including hidden columns).
     /// Retained for public compatibility and inspection; there is no native

@@ -2,8 +2,8 @@
 
 use std::rc::Rc;
 
-use nsh_base::{DataTableCell, DataTableElement};
-use nsh_core::prelude::{IntoElement, ReadSignal, Signal, Styled, text};
+use nsh_base::DataTableCell;
+use nsh_core::prelude::{AnyElement, IntoElement, ReadSignal, Signal, Styled, text};
 use nsh_table_core::{CellContent, DisplayPreset, TableSchema, TableState};
 
 use crate::TableView;
@@ -80,13 +80,12 @@ impl CellSource {
         }))
     }
 
-    pub(crate) fn bind<E: IntoElement>(
+    pub(crate) fn renderer<E: IntoElement>(
         self,
-        element: DataTableElement,
         view: TableView,
         render: impl Fn(CellInfo<'_>) -> Option<E> + 'static,
-    ) -> DataTableElement {
-        element.render_cell(move |cell: &DataTableCell| {
+    ) -> impl Fn(&DataTableCell) -> AnyElement + 'static {
+        move |cell: &DataTableCell| {
             let key = cell.key.as_str();
             let custom = view.with_row_at(cell.row, |row| {
                 let (display, content) = (self.0)(row.source_index(), key)?;
@@ -102,6 +101,6 @@ impl CellSource {
                 Some(None) => text(cell.text.clone()).number_of_lines(1).into_element(),
                 None => text("").into_element(),
             }
-        })
+        }
     }
 }

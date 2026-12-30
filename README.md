@@ -15,7 +15,7 @@ Reactive data tables for [Native Shell](https://github.com/longbridge/nsh) apps 
 
 ## Quick start
 
-In a Rust NSH app, run `cargo add nsh-table@0.1.1`. The adapter re-exports the core API, so you only need one table dependency.
+For NSH 0.11.1, run `cargo add nsh-table@0.2.0`. Keep all NSH crates on the same version. For NSH 0.10.1, stay on `nsh-table` 0.1.1. The adapter re-exports the core API, so you only need one table dependency.
 
 ```rust
 use nsh_core::prelude::*;
@@ -40,11 +40,15 @@ fn host_table(rows: ReadSignal<Vec<Host>>, state: Signal<TableState>) -> impl In
 
 Call `host_table(rows.read_only(), signal(TableState::default()))` once in your component. Refresh with `rows.set(next_hosts)`. Keep IDs stable across updates, even if names change.
 
-**Without NSH:** run `cargo add nsh-table-core@0.1.1`. The core has no required dependencies. Start with the [headless example](https://github.com/AprilNEA/nsh-table/blob/master/crates/nsh-table-core/examples/fleet_hosts.rs).
+**Without NSH:** run `cargo add nsh-table-core@0.2.0`. The core has no required dependencies. Start with the [headless example](https://github.com/AprilNEA/nsh-table/blob/master/crates/nsh-table-core/examples/fleet_hosts.rs).
 
 ### Live column order
 
-The optional `controlled-column-order` feature synchronizes saved order and native drag writeback through the `DataTable::columns` key sequence, not a separate order prop. Default and feature-enabled builds are compatible with NSH 0.10.1, but that release only applies saved order at mount. Live reorder/reset requires a build containing the merged [longbridge/nsh#7140](https://github.com/longbridge/nsh/pull/7140) and the header refresh fix in [longbridge/nsh#7217](https://github.com/longbridge/nsh/pull/7217). See [column order compatibility](docs/architecture.md#column-order-compatibility) for hidden-column behavior and regression commands.
+The mounted grid follows `state.columns.order` and writes native moves back by key, including hidden columns. Restore a saved view or reset the order without remounting the table. See [column order compatibility](docs/architecture.md#column-order-compatibility).
+
+### Custom cells by column
+
+Use `table.render_column("health", render_health)` for a status badge or an action. Other columns keep their native text path unless you also set `render_cell` on the table. Neither rendering nor live ordering needs a Cargo feature. See [column rendering](docs/architecture.md#column-rendering) for fallback rules.
 
 ## Try it locally
 

@@ -92,15 +92,13 @@ fn Fleet() -> impl IntoElement {
     let opened = signal(String::from("none"));
     let message = signal(String::new());
     let table = ReactiveTable::new(Rc::clone(&schema), rows.read_only(), state, mode)
-        .render_cell(|cell| {
-            (cell.key() == "cores").then(|| {
-                let mark = if cell.row().is_selected() {
-                    "Selected"
-                } else {
-                    "Available"
-                };
-                text(format!("{mark} · {} cores", cell.content().text))
-            })
+        .render_column("cores", |cell| {
+            let mark = if cell.row().is_selected() {
+                "Selected"
+            } else {
+                "Available"
+            };
+            Some(text(format!("{mark} · {} cores", cell.content().text)))
         })
         .on_activate(move |id| opened.set(id.to_owned()));
     let result = table.view();

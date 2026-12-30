@@ -1,9 +1,12 @@
 //! Headless table evaluation separating state from optional client-side row processing.
 
-use std::{cmp::Ordering, collections::BTreeMap};
+use std::collections::BTreeMap;
 
 use crate::{
-    filter::{ColumnFacet, FacetMap, FilterDatum, FilterKind, FilterState, contains_ascii_ci},
+    column::ColumnDef,
+    filter::{
+        ColumnFacet, FacetMap, FilterDatum, FilterKind, FilterState, FilterValue, contains_ascii_ci,
+    },
     preferences::ColumnPreferences,
     schema::TableSchema,
     selection::{CheckState, RowSelectionState},
@@ -189,44 +192,27 @@ fn evaluate_client<T: 'static>(
     let search_matches: Vec<bool> = if search.is_empty() {
         vec![true; rows.len()]
     } else {
+        let searchable_any = schema.columns().iter().any(|c| c.searchable);
         rows.iter()
-            .map(|row| row_matches_search(schema, row, search))
+            .map(|row| row_matches_search(schema, row, search, searchable_any))
             .collect()
     };
 
-    let facets = compute_facets(schema, rows, &state.filters, &search_matches);
-
+    // Resolve schema keys and discard inactive constraints once per query.
+    let filters: Vec<_> = state
+        .filters
+        .columns
+        .iter()
+        .filter(|(_, value)| value.is_active())
+        .filter_map(|(key, value)| Some((schema.column(key)?, value)))
+        .collect();
+    let facets = compute_facets(schema, rows, &filters, &search_matches);
     let mut matched: Vec<usize> = (0..rows.len())
-        .filter(|&i| {
-            search_matches[i] && row_matches_filters(schema, &rows[i], &state.filters, None)
-        })
+        .filter(|&i| search_matches[i] && row_matches_filters(&rows[i], &filters, None))
         .collect();
     let filtered_rows = matched.len();
-
-    if !state.sorting.is_empty() {
-        let sort_cols: Vec<_> = state
-            .sorting
-            .entries
-            .iter()
-            .filter_map(|entry| {
-                let col = schema.column(&entry.key)?;
-                col.is_sortable().then_some((col, entry.direction))
-            })
-            .collect();
-        if !sort_cols.is_empty() {
-            matched.sort_by(|&a, &b| {
-                for &(col, dir) in &sort_cols {
-                    let ord = dir.apply(
-                        col.sort_value_of(&rows[a])
-                            .cmp_asc(&col.sort_value_of(&rows[b])),
-                    );
-                    if ord != Ordering::Equal {
-                        return ord;
-                    }
-                }
-                a.cmp(&b)
-            });
-        }
+    if filtered_rows > 1 && !state.sorting.is_empty() {
+        state.sorting.sort_matches(schema, rows, &mut matched);
     }
 
     let visible_indices = match state.pagination {
@@ -265,8 +251,12 @@ fn evaluate_client<T: 'static>(
     }
 }
 
-fn row_matches_search<T: 'static>(schema: &TableSchema<T>, row: &T, query: &str) -> bool {
-    let searchable_any = schema.columns().iter().any(|c| c.searchable);
+fn row_matches_search<T: 'static>(
+    schema: &TableSchema<T>,
+    row: &T,
+    query: &str,
+    searchable_any: bool,
+) -> bool {
     schema.columns().iter().any(|col| {
         if searchable_any && !col.searchable {
             return false;
@@ -280,30 +270,22 @@ fn row_matches_search<T: 'static>(schema: &TableSchema<T>, row: &T, query: &str)
     })
 }
 
+type ActiveFilter<'a, T> = (&'a ColumnDef<T>, &'a FilterValue);
+
 fn row_matches_filters<T: 'static>(
-    schema: &TableSchema<T>,
     row: &T,
-    filters: &FilterState,
+    filters: &[ActiveFilter<'_, T>],
     skip_column: Option<&str>,
 ) -> bool {
-    for (key, value) in &filters.columns {
-        if skip_column == Some(key.as_str()) || !value.is_active() {
-            continue;
-        }
-        let Some(col) = schema.column(key) else {
-            continue;
-        };
-        if !col.filter_datum_of(row).matches(value) {
-            return false;
-        }
-    }
-    true
+    filters.iter().all(|&(col, value)| {
+        skip_column == Some(col.key.as_str()) || col.filter_datum_of(row).matches(value)
+    })
 }
 
 fn compute_facets<T: 'static>(
     schema: &TableSchema<T>,
     rows: &[T],
-    filters: &FilterState,
+    filters: &[ActiveFilter<'_, T>],
     search_matches: &[bool],
 ) -> FacetMap {
     let mut facets = FacetMap::new();
@@ -318,9 +300,7 @@ fn compute_facets<T: 'static>(
                     .map(|opt| (opt.value.clone(), 0usize))
                     .collect();
                 for (i, row) in rows.iter().enumerate() {
-                    if !search_matches[i]
-                        || !row_matches_filters(schema, row, filters, Some(&col.key))
-                    {
+                    if !search_matches[i] || !row_matches_filters(row, filters, Some(&col.key)) {
                         continue;
                     }
                     match col.filter_datum_of(row) {
@@ -341,9 +321,7 @@ fn compute_facets<T: 'static>(
                 let mut lo = f64::INFINITY;
                 let mut hi = f64::NEG_INFINITY;
                 for (i, row) in rows.iter().enumerate() {
-                    if !search_matches[i]
-                        || !row_matches_filters(schema, row, filters, Some(&col.key))
-                    {
+                    if !search_matches[i] || !row_matches_filters(row, filters, Some(&col.key)) {
                         continue;
                     }
                     if let FilterDatum::Number(v) = col.filter_datum_of(row)
@@ -364,9 +342,7 @@ fn compute_facets<T: 'static>(
                 let mut lo = i64::MAX;
                 let mut hi = i64::MIN;
                 for (i, row) in rows.iter().enumerate() {
-                    if !search_matches[i]
-                        || !row_matches_filters(schema, row, filters, Some(&col.key))
-                    {
+                    if !search_matches[i] || !row_matches_filters(row, filters, Some(&col.key)) {
                         continue;
                     }
                     if let FilterDatum::Timestamp(ts) = col.filter_datum_of(row) {

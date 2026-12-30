@@ -1,12 +1,12 @@
 //! Live bindings for a retained NSH `DataTable`.
 
-use std::rc::Rc;
+use std::{collections::HashMap, rc::Rc};
 
 use nsh_base::{
-    DataTableColumnMove, DataTableElement, DataTableEvent, DataTablePress, DataTableSort,
-    data_table,
+    DataTableCell, DataTableColumnMove, DataTableElement, DataTableEvent, DataTablePress,
+    DataTableSort, data_table,
 };
-use nsh_core::prelude::{Memo, Prop, ReadSignal, Signal, computed};
+use nsh_core::prelude::{Memo, Prop, ReadSignal, Renderer, Signal, computed};
 use nsh_table_core::{
     CheckState, EmptyKind, FacetMap, ProcessingMode, TableQuery, TableSchema, TableSnapshot,
     TableState, evaluate,
@@ -143,6 +143,8 @@ pub struct ReactiveTable {
     view: TableView,
     activate: Option<Activate>,
     cells: CellSource,
+    columns: Box<dyn Fn() -> Vec<nsh_base::DataTableColumn>>,
+    renderers: HashMap<String, Renderer<DataTableCell>>,
 }
 
 impl ReactiveTable {
@@ -152,8 +154,8 @@ impl ReactiveTable {
     ///
     /// Native sort requests replace the entire sort; manual mode reports the
     /// intent through `state` but leaves the server's order intact. Drag widths
-    /// and moves are recorded in `state.columns`. On NSH 0.10.1 the native grid
-    /// owns mounted widths and order; saved preferences seed the next mount.
+    /// and moves are recorded in `state.columns`. A new key sequence reorders
+    /// the mounted grid; width events alone do not interrupt the current drag.
     pub fn new<T: 'static>(
         schema: impl Into<Rc<TableSchema<T>>>,
         rows: ReadSignal<Vec<T>>,
@@ -177,7 +179,6 @@ impl ReactiveTable {
         // A columns update cancels active native gestures. Track only layout
         // intent, not widths (reported on every resize step) or query state.
         let visibility = computed(move || state.with(|s| s.columns.visibility.clone()));
-        #[cfg(feature = "controlled-column-order")]
         let order = computed(move || state.with(|s| s.columns.order.clone()));
         let columns = {
             let schema = Rc::clone(&schema);
@@ -185,7 +186,6 @@ impl ReactiveTable {
                 visibility.with(|_| ());
                 // Sync drag writeback too: the native definition key sequence
                 // must match the last drag before a later external reset.
-                #[cfg(feature = "controlled-column-order")]
                 order.with(|_| ());
                 state.with_untracked(|s| native_columns(&schema, &s.columns))
             }
@@ -197,7 +197,6 @@ impl ReactiveTable {
             move || rows.with(|data| model.with(|m| native_rows(&schema, data, &m.visible_indices)))
         };
         let element = data_table()
-            .columns(columns)
             .data(data)
             .sort(move || state.with(to_data_table_sort))
             .row_count(move || Some(native_count(model.with(|m| m.row_count))))
@@ -217,6 +216,7 @@ impl ReactiveTable {
         });
         Self {
             element,
+            columns: Box::new(columns),
             view: TableView {
                 query,
                 model,
@@ -224,6 +224,7 @@ impl ReactiveTable {
             },
             activate: None,
             cells,
+            renderers: HashMap::new(),
         }
     }
 
@@ -233,13 +234,29 @@ impl ReactiveTable {
     }
 
     /// Opts into NSH's table-wide custom rendering path for visible cells.
-    /// Return `None` for a single-line text fallback. Without this method the
-    /// fast native text path is unchanged. Render purely: cells are recycled.
+    /// Columns with their own renderer take precedence. Return `None` for a
+    /// single-line text element. Render purely: cells are recycled.
     pub fn render_cell<E: nsh_core::prelude::IntoElement>(
         mut self,
         render: impl Fn(CellInfo<'_>) -> Option<E> + 'static,
     ) -> Self {
-        self.element = self.cells.clone().bind(self.element, self.view, render);
+        let renderer = self.cells.clone().renderer(self.view, render);
+        self.element = self.element.render_cell(renderer);
+        self
+    }
+
+    /// Draws visible cells of one schema key. Other columns keep native text
+    /// unless you also set [`Self::render_cell`]. `None` produces a single-line
+    /// text element, not a call to the table renderer. The last binding for a
+    /// key wins. Unknown keys have no effect.
+    pub fn render_column<E: nsh_core::prelude::IntoElement>(
+        mut self,
+        key: impl Into<String>,
+        render: impl Fn(CellInfo<'_>) -> Option<E> + 'static,
+    ) -> Self {
+        // NSH compares renderers by identity. Reuse this one across layout edits.
+        let renderer = Renderer::new(self.cells.clone().renderer(self.view, render));
+        self.renderers.insert(key.into(), renderer);
         self
     }
 
@@ -258,8 +275,19 @@ impl ReactiveTable {
             element,
             view,
             activate,
+            columns,
+            renderers,
             ..
         } = self;
+        let element = element.columns(move || {
+            let mut definitions = columns();
+            if !renderers.is_empty() {
+                for column in &mut definitions {
+                    column.render_cell = renderers.get(column.key.as_str()).cloned();
+                }
+            }
+            definitions
+        });
         let on_press = activate.clone();
         let element = element.on_row_press(move |press: &DataTablePress| {
             if press.shift || press.control || press.platform {

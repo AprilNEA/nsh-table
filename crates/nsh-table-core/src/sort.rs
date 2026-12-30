@@ -3,6 +3,8 @@
 
 use std::cmp::Ordering;
 
+use crate::schema::TableSchema;
+
 /// Direction of a column sort.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -148,6 +150,49 @@ impl SortingState {
     /// Clears all sort entries.
     pub fn clear(&mut self) {
         self.entries.clear();
+    }
+
+    pub(crate) fn sort_matches<T: 'static>(
+        &self,
+        schema: &TableSchema<T>,
+        rows: &[T],
+        matched: &mut [usize],
+    ) {
+        let columns: Vec<_> = self
+            .entries
+            .iter()
+            .filter_map(|entry| {
+                let column = schema.column(&entry.key)?;
+                column.is_sortable().then_some((column, entry.direction))
+            })
+            .collect();
+        let Some((&(primary, direction), secondary)) = columns.split_first() else {
+            return;
+        };
+        // Only retain keys for matching rows during this sort. Stable sorting keeps
+        // input order for ties; secondary accessors run only for tied primary keys.
+        let mut keyed: Vec<_> = matched
+            .iter()
+            .map(|&i| (i, primary.sort_value_of(&rows[i])))
+            .collect();
+        keyed.sort_by(|(a, left), (b, right)| {
+            direction.apply(left.cmp_asc(right)).then_with(|| {
+                for &(column, dir) in secondary {
+                    let order = dir.apply(
+                        column
+                            .sort_value_of(&rows[*a])
+                            .cmp_asc(&column.sort_value_of(&rows[*b])),
+                    );
+                    if order != Ordering::Equal {
+                        return order;
+                    }
+                }
+                Ordering::Equal
+            })
+        });
+        for (index, (source, _)) in matched.iter_mut().zip(keyed) {
+            *index = source;
+        }
     }
 }
 

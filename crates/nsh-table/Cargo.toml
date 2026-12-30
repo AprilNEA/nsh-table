@@ -19,9 +19,9 @@ workspace = true
 [features]
 default = []
 serde = ["nsh-table-core/serde"]
-# Tracks live column order through `columns` (runtime requires longbridge/nsh#7140).
-# Both feature modes compile with nsh-base 0.10.1; it only seeds order at mount.
+# Compatibility names: both behaviors are built into the adapter since 0.2.
 controlled-column-order = []
+column-render-cell = []
 
 [dependencies]
 nsh-table-core.workspace = true

@@ -37,9 +37,10 @@
 //! - **Read or select rows.** Use [`TableView::with_row_at`] for one native
 //!   position or [`TableView::map_loaded_rows`] for the current batch. Keep
 //!   [`RowInfo::id`] for later actions, never an index across a refresh.
-//! - **Render a status or action.** [`ReactiveTable::render_cell`] receives
-//!   [`CellInfo`]. Return `None` for a plain text cell. Omit the renderer to
-//!   use the native text path throughout.
+//! - **Render a status or action.** Use [`ReactiveTable::render_column`] for
+//!   just one key, leaving other columns native. [`ReactiveTable::render_cell`]
+//!   supplies a renderer for every column without its own. Both receive
+//!   [`CellInfo`]; `None` produces a single-line text element.
 //! - **Fetch server data.** Subscribe to [`TableView::query`] instead of all
 //!   state. In [`ProcessingMode::Manual`], update the rows and window offset
 //!   in a single NSH `batch`. The application owns requests and cancellation.
@@ -52,12 +53,9 @@
 //!
 //! # Features
 //!
-//! `serde` enables serialization of state, queries, and saved views. The
-//! `controlled-column-order` feature tracks preference order in the native
-//! `columns` key sequence. It compiles with `nsh-base` 0.10.1, but live reorder
-//! and reset require an NSH build containing [#7140](https://github.com/longbridge/nsh/pull/7140).
-//! That change is merged; it does not add a `column_order` prop. On 0.10.1,
-//! saved order seeds mount only. Both features are off by default.
+//! `serde` enables serialization of state, queries, and saved views. Live
+//! column order and per-column renderers are built in for NSH 0.11.1.
+//! `controlled-column-order` and `column-render-cell` remain valid no-op flags.
 //!
 //! See the [runnable NSH workflow](https://github.com/AprilNEA/nsh-table/blob/master/crates/nsh-table/examples/fleet_workflow.rs)
 //! for selection, view restoration, edits, and server windows on one grid.

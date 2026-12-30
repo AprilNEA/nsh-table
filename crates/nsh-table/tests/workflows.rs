@@ -38,10 +38,8 @@ fn Grid() -> impl IntoElement {
     let action = signal(String::from("none"));
     let table = ReactiveTable::new(schema, rows.read_only(), state, mode)
         .on_activate(move |id| opened.set(id.to_owned()))
-        .render_cell(move |cell| {
-            if cell.key() != "health" {
-                return None;
-            }
+        .render_column("health", move |cell| {
+            assert_eq!(cell.key(), "health");
             assert_eq!(cell.display(), &DisplayPreset::StatusWithSecondary);
             assert_eq!(cell.content().secondary.as_deref(), Some("live"));
             let row = cell.row();
@@ -120,7 +118,7 @@ fn Grid() -> impl IntoElement {
 fn custom_cells_follow_business_identity_and_capture_their_own_presses() -> Result<(), String> {
     let mut app = start::<Grid>()?;
     let grid = app.screen().id("id:grid")?;
-    app.wait_for("Node 2")?; // plain text fallback
+    app.wait_for("Node 2")?; // native text or table-wide fallback
     app.wait_for("b 1 Success false")?;
     app.press("id:sort:name")?;
     app.wait_for("Loaded b-1-false/a-0-false")?;

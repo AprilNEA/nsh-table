@@ -1,7 +1,4 @@
 //! Live-order regressions for the columns-key-sequence contract in NSH #7140.
-//! These tests compile on 0.10.1 but need an NSH build containing #7140 to run.
-
-#![cfg(feature = "controlled-column-order")]
 
 mod common;
 
@@ -69,7 +66,6 @@ fn x(app: &Headless, label: &str) -> f32 {
 }
 
 #[test]
-#[ignore = "requires NSH with longbridge/nsh#7140, not published 0.10.1"]
 fn drag_writeback_then_repeated_reset_changes_the_mounted_key_sequence() -> Result<(), String> {
     let mut app = start::<Layout>()?;
     let grid = app.screen().id("id:grid")?;
@@ -92,7 +88,6 @@ fn drag_writeback_then_repeated_reset_changes_the_mounted_key_sequence() -> Resu
 }
 
 #[test]
-#[ignore = "requires NSH with longbridge/nsh#7140, not published 0.10.1"]
 fn external_order_and_visibility_keep_dragged_widths_by_key() -> Result<(), String> {
     let mut app = start::<Layout>()?;
     let grid = app.screen().id("id:grid")?;

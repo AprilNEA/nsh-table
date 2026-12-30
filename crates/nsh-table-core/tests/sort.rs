@@ -57,3 +57,44 @@ fn missing_and_nan_values_sort_last_ascending() {
         Ordering::Equal
     );
 }
+
+#[test]
+fn client_sort_reads_each_matching_primary_key_once_and_preserves_ties() {
+    use nsh_table_core::{ProcessingMode, TableSchema, TableState, col, evaluate};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    };
+
+    type Row = (u32, &'static str, u32);
+    let reads = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&reads);
+    let schema = TableSchema::builder(|row: &Row| row.0.to_string())
+        .column(col::text("host", "Host", move |row: &Row| {
+            count.fetch_add(1, Relaxed);
+            row.1.to_owned()
+        }))
+        .column(
+            col::number(
+                "load",
+                "Load",
+                |row: &Row| Some(row.2.into()),
+                |n| n.to_string(),
+            )
+            .filter_number_range(None, |row| Some(row.2.into())),
+        )
+        .build();
+    let rows = [
+        (1, "h10", 7),
+        (2, "h2", 8),
+        (3, "h1", 0),
+        (4, "h2", 9),
+        (5, "h2", 8),
+    ];
+    let mut state = TableState::default();
+    state.filters.set_number_range("load", Some(1.0), None);
+    state.sorting.entries = vec![SortEntry::asc("host"), SortEntry::desc("load")];
+    let result = evaluate(&schema, &rows, &state, ProcessingMode::Client);
+    assert_eq!(result.visible_indices, [3, 1, 4, 0]);
+    assert_eq!(reads.load(Relaxed), 4);
+}

@@ -205,8 +205,8 @@ fn drag_resize_move_and_visibility_keep_the_native_grid_mounted() -> Result<(), 
     )?;
     app.wait_for("Width 210")?;
     app.drag("text:Team", point(px(-240.0), px(0.0)), Default::default())?;
-    // 0.10.1 reports visible keys; #7140 reports the full model order.
-    assert!(app.shows("Order team/code/name") || app.shows("Order team/name/code"));
+    // The native move includes the hidden Code column after Name.
+    app.wait_for("Order team/name/code")?;
     app.press_key("f8")?;
     app.wait_for("Code")?;
     app.wait_for("Width 210")?;

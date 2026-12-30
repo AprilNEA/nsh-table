@@ -4,8 +4,8 @@
 use std::{hint::black_box, time::Instant};
 
 use nsh_table_core::{
-    CellEdit, Expansion, GroupedSnapshot, ProcessingMode, TableSchema, TableState, TreeSnapshot,
-    col, commit_edits, evaluate,
+    CellEdit, ColumnFacet, Expansion, GroupedSnapshot, ProcessingMode, TableSchema, TableState,
+    TreeSnapshot, col, commit_edits, evaluate,
 };
 
 #[derive(Clone)]
@@ -45,6 +45,19 @@ fn main() {
             }),
         )
         .build();
+    // Keep the original workflows free of the numeric facet's extra scan.
+    let filter_schema = TableSchema::builder(|r: &Row| r.id.clone())
+        .column(
+            col::number(
+                "load",
+                "Load",
+                |r: &Row| Some(f64::from(r.load)),
+                |n| n.to_string(),
+            )
+            .unsortable()
+            .filter_number_range(None, |r| Some(f64::from(r.load))),
+        )
+        .build();
     for size in [10_000_u32, 100_000] {
         let mut rows: Vec<_> = (0..size)
             .map(|i| Row {
@@ -61,6 +74,43 @@ fn main() {
         println!("{size} rows, median of 11 runs:");
         measure("client: numeric sort + IDs", || {
             evaluate(&schema, &rows, &state, ProcessingMode::Client)
+        });
+        // A separate state measures filtering without sorting or pagination.
+        let mut filter_state = TableState::default();
+        filter_state
+            .filters
+            .set_number_range("load", Some(40.0), Some(60.0));
+        assert!(filter_state.sorting.is_empty());
+        assert!(filter_state.pagination.is_none());
+
+        // Check exact membership, source order, IDs, and counts outside timing.
+        // This oracle uses integer comparisons, not the engine's filter matcher.
+        let expected_indices: Vec<_> = rows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, row)| (40..=60).contains(&row.load).then_some(i))
+            .collect();
+        assert!(!expected_indices.is_empty() && expected_indices.len() < rows.len());
+        let expected_ids: Vec<_> = expected_indices
+            .iter()
+            .map(|&i| rows[i].id.clone())
+            .collect();
+        let filtered = evaluate(&filter_schema, &rows, &filter_state, ProcessingMode::Client);
+        assert_eq!(filtered.total_rows, rows.len());
+        assert_eq!(filtered.filtered_rows, expected_indices.len());
+        assert_eq!(filtered.row_count, expected_indices.len());
+        assert_eq!(filtered.visible_indices, expected_indices);
+        assert_eq!(filtered.visible_ids, expected_ids);
+        // A numeric facet excludes its own filter, so bounds cover all input.
+        assert_eq!(
+            filtered.facets.get("load"),
+            Some(&ColumnFacet::NumberBounds {
+                min: 0.0,
+                max: 100.0,
+            })
+        );
+        measure("client: filter load [40, 60] + IDs", || {
+            evaluate(&filter_schema, &rows, &filter_state, ProcessingMode::Client)
         });
         measure("manual: 128 loaded rows", || {
             evaluate(
