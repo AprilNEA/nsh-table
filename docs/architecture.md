@@ -21,6 +21,12 @@ Start with the [NSH guide](https://docs.rs/nsh-table/) or the [pure Rust guide](
 
 The core uses `usize`; native counts and offsets saturate at `u32::MAX`. Update the rows and the server offset in one NSH `batch`.
 
+### Client pages and facets
+
+With no search, effective filters, sorting or faceted columns, `evaluate` builds only the requested page's indices and IDs. Unsorted searches and filters still scan the input for `filtered_rows` but retain at most one page of matching indices. If a saved page is past the end, the snapshot uses the last page without changing the caller's state. Sorted queries still retain all matching indices and primary keys while sorting.
+
+Facets describe the full result **before** pagination, excluding only their own column's constraint. Global search always applies. A row failing one constraint can contribute only to that column's facet; a row failing two cannot contribute at all. Each tag counts once per row, even if the input repeats it. Declared enum options stay present at zero; number and time bounds are omitted when there is no qualifying value. Keep extractors pure: the evaluator shares each filter datum between matching and aggregation within one query.
+
 ## Query, saved view, or full state?
 
 | Value | Contains | Use |

@@ -4,8 +4,8 @@
 use std::{hint::black_box, time::Instant};
 
 use nsh_table_core::{
-    CellEdit, ColumnFacet, Expansion, GroupedSnapshot, ProcessingMode, TableSchema, TableState,
-    TreeSnapshot, col, commit_edits, evaluate,
+    CellEdit, ColumnFacet, Expansion, GroupedSnapshot, PaginationState, ProcessingMode,
+    TableSchema, TableState, TreeSnapshot, col, commit_edits, evaluate,
 };
 
 #[derive(Clone)]
@@ -16,17 +16,92 @@ struct Row {
 }
 
 fn measure<R>(name: &str, mut run: impl FnMut() -> R) {
+    let warmup = Instant::now();
     black_box(run());
+    // Amortize clock resolution for small pages. Report time per evaluation.
+    let batch = (250_000 / warmup.elapsed().as_nanos().max(1)).clamp(1, 1_000) as u32;
     let mut times = [std::time::Duration::ZERO; 11];
     for elapsed in &mut times {
         let start = Instant::now();
-        black_box(run());
-        *elapsed = start.elapsed();
+        for _ in 0..batch {
+            black_box(run());
+        }
+        *elapsed = start.elapsed() / batch;
     }
     times.sort_unstable();
     println!(
-        "  {name:<35} {:>10.1} us",
+        "  {name:<35} {:>10.3} us",
         times[times.len() / 2].as_secs_f64() * 1e6
+    );
+}
+
+fn measure_page(
+    name: &str,
+    schema: &TableSchema<Row>,
+    rows: &[Row],
+    mut state: TableState,
+    ordered: &[usize],
+) {
+    let page_size = 25;
+    let page_index = ordered.len() / 2 / page_size;
+    state.pagination = Some(PaginationState {
+        page_index,
+        page_size,
+    });
+    let page = evaluate(schema, rows, &state, ProcessingMode::Client);
+    let start = page_index * page_size;
+    assert_eq!(page.filtered_rows, ordered.len());
+    assert_eq!(page.visible_indices, &ordered[start..start + page_size]);
+    assert_eq!(page.visible_ids.len(), page_size);
+    for (id, &i) in page.visible_ids.iter().zip(&page.visible_indices) {
+        assert_eq!(id, &rows[i].id);
+    }
+    measure(name, || {
+        evaluate(schema, rows, &state, ProcessingMode::Client)
+    });
+}
+
+fn measure_facets(rows: &[Row]) {
+    let mut schema = TableSchema::builder(|r: &Row| r.id.clone());
+    let mut state = TableState::default();
+    for i in 0..8 {
+        let key = format!("load{i}");
+        let value = move |r: &Row| Some(f64::from((r.load + i * 13) % 101));
+        schema = schema.column(
+            col::number(&key, "Load", value, |v| v.to_string()).filter_number_range(None, value),
+        );
+        state.filters.set_number_range(key, Some(7.0), None);
+    }
+    let schema = schema.build();
+    let eligible = |load: u32, except: Option<u32>| {
+        (0..8).all(|i| Some(i) == except || (load + i * 13) % 101 >= 7)
+    };
+    let expected: Vec<_> = rows
+        .iter()
+        .enumerate()
+        .filter_map(|(i, row)| eligible(row.load, None).then_some(i))
+        .collect();
+    let full = evaluate(&schema, rows, &state, ProcessingMode::Client);
+    assert_eq!(full.visible_indices, expected);
+    // All 101 input values occur. Exclude exactly the column being summarized.
+    for i in 0..8 {
+        let values = (0..101)
+            .filter(|&n| eligible(n, Some(i)))
+            .map(|n| (n + i * 13) % 101);
+        assert_eq!(
+            full.facets[&format!("load{i}")],
+            ColumnFacet::NumberBounds {
+                min: f64::from(values.clone().min().unwrap()),
+                max: f64::from(values.max().unwrap()),
+            }
+        );
+    }
+    measure_page(
+        "client: 8 filters + facets, page 25",
+        &schema,
+        rows,
+        state,
+        &expected,
     );
 }
 
@@ -112,6 +187,30 @@ fn main() {
         measure("client: filter load [40, 60] + IDs", || {
             evaluate(&filter_schema, &rows, &filter_state, ProcessingMode::Client)
         });
+        let mut ordered: Vec<_> = (0..rows.len()).collect();
+        measure_page(
+            "client: plain page of 25",
+            &schema,
+            &rows,
+            TableState::default(),
+            &ordered,
+        );
+        measure_page(
+            "client: filtered page of 25",
+            &filter_schema,
+            &rows,
+            filter_state,
+            &expected_indices,
+        );
+        measure_facets(&rows);
+        ordered.sort_by_key(|&i| rows[i].load);
+        measure_page(
+            "client: sorted page of 25",
+            &schema,
+            &rows,
+            state.clone(),
+            &ordered,
+        );
         measure("manual: 128 loaded rows", || {
             evaluate(
                 &schema,

@@ -3,7 +3,7 @@
 
 use std::cmp::Ordering;
 
-use crate::schema::TableSchema;
+use crate::{column::ColumnDef, schema::TableSchema};
 
 /// Direction of a column sort.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -152,23 +152,29 @@ impl SortingState {
         self.entries.clear();
     }
 
-    pub(crate) fn sort_matches<T: 'static>(
+    pub(crate) fn resolve<'a, T: 'static>(
         &self,
-        schema: &TableSchema<T>,
-        rows: &[T],
-        matched: &mut [usize],
-    ) {
-        let columns: Vec<_> = self
-            .entries
-            .iter()
-            .filter_map(|entry| {
-                let column = schema.column(&entry.key)?;
-                column.is_sortable().then_some((column, entry.direction))
-            })
-            .collect();
-        let Some((&(primary, direction), secondary)) = columns.split_first() else {
-            return;
-        };
+        schema: &'a TableSchema<T>,
+    ) -> Option<ResolvedSort<'a, T>> {
+        let mut columns = self.entries.iter().filter_map(|entry| {
+            let column = schema.column(&entry.key)?;
+            column.is_sortable().then_some((column, entry.direction))
+        });
+        Some(ResolvedSort {
+            primary: columns.next()?,
+            secondary: columns.collect(),
+        })
+    }
+}
+
+pub(crate) struct ResolvedSort<'a, T> {
+    primary: (&'a ColumnDef<T>, SortDirection),
+    secondary: Vec<(&'a ColumnDef<T>, SortDirection)>,
+}
+
+impl<T: 'static> ResolvedSort<'_, T> {
+    pub(crate) fn sort_matches(&self, rows: &[T], matched: &mut [usize]) {
+        let (primary, direction) = self.primary;
         // Only retain keys for matching rows during this sort. Stable sorting keeps
         // input order for ties; secondary accessors run only for tied primary keys.
         let mut keyed: Vec<_> = matched
@@ -177,7 +183,7 @@ impl SortingState {
             .collect();
         keyed.sort_by(|(a, left), (b, right)| {
             direction.apply(left.cmp_asc(right)).then_with(|| {
-                for &(column, dir) in secondary {
+                for &(column, dir) in &self.secondary {
                     let order = dir.apply(
                         column
                             .sort_value_of(&rows[*a])

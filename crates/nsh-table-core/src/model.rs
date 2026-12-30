@@ -1,12 +1,13 @@
 //! Headless table evaluation separating state from optional client-side row processing.
 
-use std::collections::BTreeMap;
+mod filtering;
+
+use std::ops::Range;
+
+use filtering::RowFilter;
 
 use crate::{
-    column::ColumnDef,
-    filter::{
-        ColumnFacet, FacetMap, FilterDatum, FilterKind, FilterState, FilterValue, contains_ascii_ci,
-    },
+    filter::{FacetMap, FilterState},
     preferences::ColumnPreferences,
     schema::TableSchema,
     selection::{CheckState, RowSelectionState},
@@ -62,6 +63,29 @@ impl PaginationState {
         if self.page_index > last {
             self.page_index = last;
         }
+    }
+
+    fn range(mut self, total_rows: usize) -> Range<usize> {
+        self.clamp(total_rows);
+        let start = self.page_index * self.page_size;
+        start..start.saturating_add(self.page_size).min(total_rows)
+    }
+
+    // While the final count is unknown, retain only the most recent page up to
+    // the requested one. Out-of-range requests then naturally get the last page.
+    fn collect_matches(self, mut indices: impl Iterator<Item = usize>) -> (usize, Vec<usize>) {
+        let size = self.page_size.max(1);
+        let end = self.page_index.saturating_add(1).saturating_mul(size);
+        let mut page = Vec::new();
+        let mut count = 0;
+        for index in indices.by_ref().take(end) {
+            if page.len() == size {
+                page.clear();
+            }
+            page.push(index);
+            count += 1;
+        }
+        (count + indices.count(), page)
     }
 }
 
@@ -188,41 +212,20 @@ fn evaluate_client<T: 'static>(
 ) -> TableSnapshot {
     let total_rows = rows.len();
 
-    let search = state.filters.search.trim();
-    let search_matches: Vec<bool> = if search.is_empty() {
-        vec![true; rows.len()]
-    } else {
-        let searchable_any = schema.columns().iter().any(|c| c.searchable);
-        rows.iter()
-            .map(|row| row_matches_search(schema, row, search, searchable_any))
-            .collect()
-    };
-
-    // Resolve schema keys and discard inactive constraints once per query.
-    let filters: Vec<_> = state
-        .filters
-        .columns
-        .iter()
-        .filter(|(_, value)| value.is_active())
-        .filter_map(|(key, value)| Some((schema.column(key)?, value)))
-        .collect();
-    let facets = compute_facets(schema, rows, &filters, &search_matches);
-    let mut matched: Vec<usize> = (0..rows.len())
-        .filter(|&i| search_matches[i] && row_matches_filters(&rows[i], &filters, None))
-        .collect();
-    let filtered_rows = matched.len();
-    if filtered_rows > 1 && !state.sorting.is_empty() {
-        state.sorting.sort_matches(schema, rows, &mut matched);
-    }
-
-    let visible_indices = match state.pagination {
-        Some(mut page) => {
-            page.clamp(filtered_rows);
-            let start = page.page_index * page.page_size;
-            let end = start.saturating_add(page.page_size).min(filtered_rows);
-            matched[start..end].to_vec()
+    let mut filter = RowFilter::new(schema, &state.filters);
+    let (filtered_rows, visible_indices) = if let Some(order) = state.sorting.resolve(schema) {
+        let (count, mut matched) = filter.indices(rows, None);
+        if count > 1 {
+            order.sort_matches(rows, &mut matched);
         }
-        None => matched,
+        if let Some(page) = state.pagination
+            && page.page_size.max(1) < count
+        {
+            matched = matched[page.range(count)].to_vec();
+        }
+        (count, matched)
+    } else {
+        filter.indices(rows, state.pagination)
     };
 
     let visible_ids: Vec<String> = visible_indices
@@ -244,121 +247,9 @@ fn evaluate_client<T: 'static>(
         visible_ids,
         total_rows,
         filtered_rows,
-        facets,
+        facets: filter.finish(),
         select_all_state,
         empty_kind,
         data_start: 0,
     }
-}
-
-fn row_matches_search<T: 'static>(
-    schema: &TableSchema<T>,
-    row: &T,
-    query: &str,
-    searchable_any: bool,
-) -> bool {
-    schema.columns().iter().any(|col| {
-        if searchable_any && !col.searchable {
-            return false;
-        }
-        let cell = col.cell_of(row);
-        contains_ascii_ci(&cell.text, query)
-            || cell
-                .secondary
-                .as_deref()
-                .is_some_and(|s| contains_ascii_ci(s, query))
-    })
-}
-
-type ActiveFilter<'a, T> = (&'a ColumnDef<T>, &'a FilterValue);
-
-fn row_matches_filters<T: 'static>(
-    row: &T,
-    filters: &[ActiveFilter<'_, T>],
-    skip_column: Option<&str>,
-) -> bool {
-    filters.iter().all(|&(col, value)| {
-        skip_column == Some(col.key.as_str()) || col.filter_datum_of(row).matches(value)
-    })
-}
-
-fn compute_facets<T: 'static>(
-    schema: &TableSchema<T>,
-    rows: &[T],
-    filters: &[ActiveFilter<'_, T>],
-    search_matches: &[bool],
-) -> FacetMap {
-    let mut facets = FacetMap::new();
-    for col in schema.columns() {
-        let Some(kind) = col.filter_kind() else {
-            continue;
-        };
-        match kind {
-            FilterKind::Enum { options } => {
-                let mut counts: BTreeMap<String, usize> = options
-                    .iter()
-                    .map(|opt| (opt.value.clone(), 0usize))
-                    .collect();
-                for (i, row) in rows.iter().enumerate() {
-                    if !search_matches[i] || !row_matches_filters(row, filters, Some(&col.key)) {
-                        continue;
-                    }
-                    match col.filter_datum_of(row) {
-                        FilterDatum::Enum(v) | FilterDatum::Text(v) => {
-                            *counts.entry(v).or_insert(0) += 1;
-                        }
-                        FilterDatum::Tags(tags) => {
-                            for tag in tags {
-                                *counts.entry(tag).or_insert(0) += 1;
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                facets.insert(col.key.clone(), ColumnFacet::Counts(counts));
-            }
-            FilterKind::NumberRange { .. } => {
-                let mut lo = f64::INFINITY;
-                let mut hi = f64::NEG_INFINITY;
-                for (i, row) in rows.iter().enumerate() {
-                    if !search_matches[i] || !row_matches_filters(row, filters, Some(&col.key)) {
-                        continue;
-                    }
-                    if let FilterDatum::Number(v) = col.filter_datum_of(row)
-                        && !v.is_nan()
-                    {
-                        lo = lo.min(v);
-                        hi = hi.max(v);
-                    }
-                }
-                if lo <= hi {
-                    facets.insert(
-                        col.key.clone(),
-                        ColumnFacet::NumberBounds { min: lo, max: hi },
-                    );
-                }
-            }
-            FilterKind::TimeRange => {
-                let mut lo = i64::MAX;
-                let mut hi = i64::MIN;
-                for (i, row) in rows.iter().enumerate() {
-                    if !search_matches[i] || !row_matches_filters(row, filters, Some(&col.key)) {
-                        continue;
-                    }
-                    if let FilterDatum::Timestamp(ts) = col.filter_datum_of(row) {
-                        lo = lo.min(ts);
-                        hi = hi.max(ts);
-                    }
-                }
-                if lo <= hi {
-                    facets.insert(
-                        col.key.clone(),
-                        ColumnFacet::TimeBounds { start: lo, end: hi },
-                    );
-                }
-            }
-            FilterKind::Text => {}
-        }
-    }
-    facets
 }

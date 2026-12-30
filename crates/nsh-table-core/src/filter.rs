@@ -266,6 +266,7 @@ impl FilterDatum {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ColumnFacet {
     /// Count per distinct enum/tag value among rows passing all *other* filters.
+    /// A repeated tag in one row contributes only once to its count.
     Counts(BTreeMap<String, usize>),
     /// Observed `[min, max]` numeric range among rows passing all *other* filters.
     NumberBounds {
