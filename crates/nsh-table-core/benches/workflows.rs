@@ -194,6 +194,42 @@ fn measure_selection(ids: &[String]) {
     assert_eq!(sparse, before);
 }
 
+fn measure_batch_edits() {
+    let key = |i: u32| format!("c{i:03}");
+    let schema = TableSchema::builder(|r: &Row| r.id.clone())
+        .columns((0..256).map(|i| {
+            col::text(key(i), "Load", |r: &Row| r.load.to_string()).editable_with(
+                move |row, value| {
+                    row.load = i + value.parse::<u32>().map_err(|_| "invalid load")?;
+                    Ok(())
+                },
+            )
+        }))
+        .build();
+    let mut rows: Vec<_> = (0..128)
+        .map(|i| Row {
+            id: i.to_string(),
+            parent: None,
+            load: 0,
+        })
+        .collect();
+    let grid: Vec<_> = (0..512)
+        .map(|i| CellEdit::new((i / 256).to_string(), key(i % 256), i.to_string()))
+        .collect();
+    let repeated = vec![CellEdit::new("127", key(255), "42"); 512];
+    println!("128 rows, 256 columns, median of 11 runs:");
+    measure("edit: paste 2 x 256 cells", || {
+        commit_edits(&schema, &mut rows, &grid).unwrap();
+        (rows[0].load, rows[1].load)
+    });
+    assert_eq!((rows[0].load, rows[1].load), (255 + 255, 255 + 511));
+    measure("edit: repeat one cell 512 times", || {
+        commit_edits(&schema, &mut rows, &repeated).unwrap();
+        rows[127].load
+    });
+    assert_eq!(rows[127].load, 255 + 42);
+}
+
 fn main() {
     let schema = TableSchema::builder(|r: &Row| r.id.clone())
         .column(
@@ -357,4 +393,5 @@ fn main() {
         });
     }
     measure_repeated_prefix();
+    measure_batch_edits();
 }

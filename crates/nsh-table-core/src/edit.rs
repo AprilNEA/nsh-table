@@ -1,8 +1,11 @@
 //! Atomic cell editing through the editors declared on schema columns.
 
-use std::{collections::BTreeMap, fmt};
+use std::{
+    collections::{BTreeMap, HashMap},
+    fmt,
+};
 
-use crate::schema::TableSchema;
+use crate::{column::ColumnDef, schema::TableSchema};
 
 /// One text input addressed by stable domain row ID and schema column key.
 ///
@@ -163,47 +166,14 @@ pub fn commit_edits<T: Clone + 'static>(
     rows: &mut [T],
     edits: &[CellEdit],
 ) -> Result<(), EditError> {
-    if edits.is_empty() {
+    let Some(first) = edits.first() else {
         return Ok(());
+    };
+    if first.row_id.is_empty() {
+        return Err(EditError::new(0, first, EditErrorKind::EmptyRowId));
     }
 
-    // Scan for duplicates, but retain only the IDs targeted by this batch.
-    // A one-cell edit must not allocate a second index of the whole table.
-    let mut row_indices: BTreeMap<_, _> = edits
-        .iter()
-        .map(|edit| (edit.row_id.as_str(), Err(EditErrorKind::UnknownRow)))
-        .collect();
-    for (index, row) in rows.iter().enumerate() {
-        if let Some(slot) = row_indices.get_mut(schema.row_id_of(row).as_str()) {
-            *slot = match slot {
-                Err(EditErrorKind::UnknownRow) => Ok(index),
-                _ => Err(EditErrorKind::AmbiguousRow),
-            };
-        }
-    }
-    let mut targets = Vec::with_capacity(edits.len());
-    for (edit_index, edit) in edits.iter().enumerate() {
-        let error = |kind| EditError::new(edit_index, edit, kind);
-        if edit.row_id.is_empty() {
-            return Err(error(EditErrorKind::EmptyRowId));
-        }
-        let row_index = row_indices[edit.row_id.as_str()].clone().map_err(error)?;
-        if edit.column_key.is_empty() {
-            return Err(error(EditErrorKind::EmptyColumnKey));
-        }
-        let mut columns = schema.columns().iter().filter(|c| c.key == edit.column_key);
-        let column = columns
-            .next()
-            .ok_or_else(|| error(EditErrorKind::UnknownColumn))?;
-        if columns.next().is_some() {
-            return Err(error(EditErrorKind::AmbiguousColumn));
-        }
-        if !column.is_editable() {
-            return Err(error(EditErrorKind::ReadOnly));
-        }
-        targets.push((row_index, column));
-    }
-
+    let targets = resolve_targets(schema, rows, edits)?;
     let mut staged = BTreeMap::new();
     for (edit_index, (edit, (row_index, column))) in edits.iter().zip(targets).enumerate() {
         let row = staged
@@ -226,4 +196,162 @@ pub fn commit_edits<T: Clone + 'static>(
         rows[index] = row;
     }
     Ok(())
+}
+
+fn resolve_targets<'a, T: 'static>(
+    schema: &'a TableSchema<T>,
+    rows: &[T],
+    edits: &[CellEdit],
+) -> Result<Vec<(usize, &'a ColumnDef<T>)>, EditError> {
+    // Resolve only requested keys against the original inputs. Check the
+    // results in request order before staging or invoking any editor.
+    let row_indices = Matches::resolve(
+        edits.iter().map(|edit| edit.row_id.as_str()),
+        rows.iter().map(|row| schema.row_id_of(row)),
+    );
+    // On a narrow schema or short batch, an exact scan costs less than
+    // building and probing a second index. Bound either dimension here.
+    let columns = schema.columns();
+    let column_indices = (edits.len() >= 12 && columns.len() > 8).then(|| {
+        Matches::resolve(
+            edits.iter().map(|edit| edit.column_key.as_str()),
+            columns.iter().map(|column| column.key.as_str()),
+        )
+    });
+    let mut targets = Vec::with_capacity(edits.len());
+    for (edit_index, edit) in edits.iter().enumerate() {
+        let error = |kind| EditError::new(edit_index, edit, kind);
+        if edit.row_id.is_empty() {
+            return Err(error(EditErrorKind::EmptyRowId));
+        }
+        let row_index = row_indices
+            .get(&edit.row_id)
+            .index(EditErrorKind::UnknownRow, EditErrorKind::AmbiguousRow)
+            .map_err(error)?;
+        if edit.column_key.is_empty() {
+            return Err(error(EditErrorKind::EmptyColumnKey));
+        }
+        let location = match &column_indices {
+            Some(indices) => indices.get(&edit.column_key),
+            None => Location::find(
+                &edit.column_key,
+                columns.iter().map(|column| column.key.as_str()),
+            ),
+        };
+        let column_index = location
+            .index(EditErrorKind::UnknownColumn, EditErrorKind::AmbiguousColumn)
+            .map_err(error)?;
+        let column = &columns[column_index];
+        if !column.is_editable() {
+            return Err(error(EditErrorKind::ReadOnly));
+        }
+        targets.push((row_index, column));
+    }
+    Ok(targets)
+}
+
+/// Resolve only the addresses requested by this batch. The single-key case
+/// doesn't allocate an index, even for a whole column pasted into many rows.
+enum Matches<'a> {
+    Single(Location),
+    Few(Vec<(&'a str, Location)>),
+    Multiple(HashMap<&'a str, Location>),
+}
+
+#[derive(Clone, Copy)]
+enum Location {
+    Missing,
+    Unique(usize),
+    Ambiguous,
+}
+
+impl Location {
+    fn find<K: AsRef<str>>(key: &str, available: impl Iterator<Item = K>) -> Self {
+        let mut hits = available
+            .enumerate()
+            .filter(|(_, item)| item.as_ref() == key);
+        match hits.next() {
+            None => Self::Missing,
+            Some(_) if hits.next().is_some() => Self::Ambiguous,
+            Some((index, _)) => Self::Unique(index),
+        }
+    }
+
+    fn record(&mut self, index: usize) {
+        *self = match self {
+            Self::Missing => Self::Unique(index),
+            _ => Self::Ambiguous,
+        };
+    }
+
+    fn index(
+        self,
+        unknown: EditErrorKind,
+        duplicate: EditErrorKind,
+    ) -> Result<usize, EditErrorKind> {
+        match self {
+            Self::Missing => Err(unknown),
+            Self::Unique(index) => Ok(index),
+            Self::Ambiguous => Err(duplicate),
+        }
+    }
+}
+
+impl<'a> Matches<'a> {
+    fn resolve<K: AsRef<str>>(
+        mut requested: impl ExactSizeIterator<Item = &'a str>,
+        available: impl ExactSizeIterator<Item = K>,
+    ) -> Self {
+        let first = requested.next().expect("nonempty edit batch");
+        let Some(other) = requested.find(|&key| key != first) else {
+            return Self::Single(Location::find(first, available));
+        };
+        // Small sets (including repeated edits) cost less to scan than to
+        // hash for every loaded row. Keep only the distinct borrowed keys.
+        let limit = if available.len() <= 32 { 8 } else { 4 };
+        let mut few = Vec::with_capacity((requested.len() + 2).min(limit));
+        few.push((first, Location::Missing));
+        few.push((other, Location::Missing));
+        while let Some(next) = requested.next() {
+            if few.iter().any(|(key, _)| *key == next) {
+                continue;
+            }
+            if few.len() == limit {
+                // A long batch need not have many distinct addresses.
+                let mut slots = HashMap::with_capacity((requested.len() + limit + 1).min(32));
+                slots.extend(few);
+                slots.insert(next, Location::Missing);
+                for key in requested {
+                    slots.insert(key, Location::Missing);
+                }
+                for (index, key) in available.enumerate() {
+                    if let Some(slot) = slots.get_mut(key.as_ref()) {
+                        slot.record(index);
+                    }
+                }
+                return Self::Multiple(slots);
+            }
+            few.push((next, Location::Missing));
+        }
+        for (index, key) in available.enumerate() {
+            if let Some((_, slot)) = few.iter_mut().find(|(k, _)| *k == key.as_ref()) {
+                slot.record(index);
+            }
+        }
+        Self::Few(few)
+    }
+
+    fn get(&self, key: &str) -> Location {
+        match self {
+            Self::Single(location) => *location,
+            Self::Few(slots) => {
+                slots
+                    .iter()
+                    .find(|(name, _)| *name == key)
+                    .expect("requested key")
+                    .1
+            }
+            Self::Multiple(slots) => slots[key],
+        }
+    }
 }

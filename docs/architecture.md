@@ -123,6 +123,8 @@ Both projections use caller-owned `Expansion` and emit local display items. They
 
 Columns are read-only unless declared with `editable_with`. The application passes a mutable slice and `CellEdit` values to `commit_edits`. The core resolves all addresses first, clones only targeted rows, then validates changes in order. Unknown or ambiguous addresses, read-only cells, invalid input or a changed row ID reject the entire batch. Errors identify the edit, row and column.
 
+For a large paste into a wide table, the core scans the schema once for the requested keys. It does not maintain a second column registry. A single target needs no lookup map, but proving a row ID is unique still requires checking the other loaded rows. The batch keeps one resolved address per edit. Repeated edits to a cell are not coalesced: each editor sees prior staged changes, and its row ID must still match before the next edit runs.
+
 Only the commit operation needs `T: Clone`. The guarantee covers independent row values, not writes through shared interior state, panics, or external effects. Keep editors pure and perform persistence separately. The library does not prescribe an editor widget or a network transaction.
 
 ## Verification toward 1.0
