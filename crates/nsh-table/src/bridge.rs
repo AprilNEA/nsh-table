@@ -106,13 +106,13 @@ pub(crate) fn native_columns<T: 'static>(
 pub(crate) fn native_rows<T: 'static>(
     schema: &TableSchema<T>,
     rows: &[T],
-    indices: &[usize],
+    indices: impl ExactSizeIterator<Item = usize> + Clone,
 ) -> DataTableRows {
     let mut data = DataTableRows::new(indices.len());
     for col in schema.columns() {
         let texts = indices
-            .iter()
-            .map(|&idx| col.cell_of(&rows[idx]).into_single_line());
+            .clone()
+            .map(|idx| col.cell_of(&rows[idx]).into_single_line());
         data = data.texts(col.key.as_str(), texts);
     }
     data
@@ -137,7 +137,7 @@ pub fn bind_data_table<T: 'static>(
     DataTableBinding {
         columns,
         column_order,
-        data: native_rows(schema, rows, &snapshot.visible_indices),
+        data: native_rows(schema, rows, snapshot.visible_indices.iter().copied()),
         sort: to_data_table_sort(state),
         row_count: native_count(snapshot.row_count),
         data_start: native_count(snapshot.data_start),

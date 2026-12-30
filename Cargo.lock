@@ -1436,7 +1436,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-table"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "nsh-base",
  "nsh-core",
@@ -1447,7 +1447,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-table-core"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "serde",
  "serde_json",

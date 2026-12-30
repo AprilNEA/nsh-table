@@ -60,6 +60,8 @@ Create the binding once. Share an `Rc<TableSchema<T>>` with other controls that 
 - **Cells:** native text is the default. `render_cell` opts the entire table into NSH's custom path. It reads the column by key, not position, and supplies `CellInfo` with the original content and display preset. Return `None` for a single-line text fallback. Only visible custom cells need this extra accessor pass. Keep render callbacks pure; capture an owned ID for a later action.
 - **Layout:** the grid owns an active drag. The adapter records widths without replacing column definitions on each resize step. Visibility updates refresh definitions. Reconciled order changes also refresh definitions, including drag writeback, without remounting the grid or re-evaluating rows. Width-only, selection, and query updates do not refresh definitions.
 
+The native text binding tracks the ordered source indices, the rows signal and any signals read by cell accessors. A new server total, offset or facet count alone does not reformat the same batch. Clipping a window, reordering its rows or replacing the input still refreshes the text, even when IDs are unchanged. Consecutive indices use a range; a sparse or reordered batch keeps one extra index per loaded row for exact comparison. Counts and row actions still use the current snapshot.
+
 ### Column rendering
 
 Bind only the columns that need custom elements:

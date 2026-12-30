@@ -110,6 +110,28 @@ impl TableView {
     }
 }
 
+// Keep the exact projection order, without copying a consecutive page or
+// manual window into a second vector. Equal endpoints alone are not enough.
+#[derive(PartialEq)]
+enum Positions {
+    Window(std::ops::Range<usize>),
+    Gather(Box<[usize]>),
+}
+
+impl Positions {
+    fn from_snapshot(snapshot: &TableSnapshot) -> Self {
+        let indices = &snapshot.visible_indices;
+        let start = indices.first().copied().unwrap_or(0);
+        if let Some(end) = start.checked_add(indices.len())
+            && indices.iter().copied().eq(start..end)
+        {
+            Self::Window(start..end)
+        } else {
+            Self::Gather(indices.as_slice().into())
+        }
+    }
+}
+
 type Activate = Rc<dyn Fn(&str)>;
 
 /// Binds an app-owned row signal and [`TableState`] to one native table.
@@ -192,9 +214,20 @@ impl ReactiveTable {
         };
         let data = {
             let schema = Rc::clone(&schema);
-            // Subscribe to the source too: a cell may change while all IDs,
-            // indices and facets remain identical.
-            move || rows.with(|data| model.with(|m| native_rows(&schema, data, &m.visible_indices)))
+            // Keep content and accessor signals live, even when IDs, positions
+            // and formatted values did not change. Counts, offsets and facets
+            // alone do not determine the native text.
+            let positions = computed(move || model.with(Positions::from_snapshot));
+            move || {
+                rows.with(|data| {
+                    positions.with(|positions| match positions {
+                        Positions::Window(range) => native_rows(&schema, data, range.clone()),
+                        Positions::Gather(indices) => {
+                            native_rows(&schema, data, indices.iter().copied())
+                        }
+                    })
+                })
+            }
         };
         let element = data_table()
             .data(data)
