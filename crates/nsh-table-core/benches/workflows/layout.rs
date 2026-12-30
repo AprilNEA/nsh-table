@@ -39,6 +39,14 @@ pub(super) fn run() {
         });
         measure("ordered column specs", || schema.ordered_columns(&saved));
         measure("borrow visible columns", || schema.visible_columns(&saved));
+        let mut chooser = repaired.clone();
+        assert!(chooser.is_visible("k0"));
+        measure("hide and restore one column", || {
+            let hidden = chooser.set_visible("k0", false);
+            let shown = chooser.set_visible("k0", true);
+            (hidden, shown)
+        });
+        assert_eq!(chooser, repaired);
         measure_restore(count);
     }
 }

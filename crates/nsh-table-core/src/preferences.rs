@@ -89,29 +89,35 @@ impl ColumnPreferences {
     /// Toggles visibility of `key`, refusing to hide the last visible column.
     /// Returns `true` if visibility changed.
     pub fn toggle_visibility(&mut self, key: &str) -> bool {
-        let Some(&currently_visible) = self.visibility.get(key) else {
-            return false;
-        };
-        if currently_visible && self.visible_count() <= 1 {
-            return false;
-        }
-        self.visibility.insert(key.to_owned(), !currently_visible);
-        true
+        self.change_visibility(key, None)
     }
 
     /// Sets explicit visibility for `key`, respecting the `>= 1` visible invariant.
     pub fn set_visible(&mut self, key: &str, visible: bool) -> bool {
-        let Some(&currently_visible) = self.visibility.get(key) else {
+        self.change_visibility(key, Some(visible))
+    }
+
+    fn change_visibility(&mut self, key: &str, requested: Option<bool>) -> bool {
+        let Some(&current) = self.visibility.get(key) else {
             return false;
         };
-        if currently_visible == visible {
+        let next = requested.unwrap_or(!current);
+        if current == next || (!next && !self.can_hide(key)) {
             return false;
         }
-        if !visible && self.visible_count() <= 1 {
-            return false;
-        }
-        self.visibility.insert(key.to_owned(), visible);
+        *self.visibility.get_mut(key).expect("key checked above") = next;
         true
+    }
+
+    fn can_hide(&self, key: &str) -> bool {
+        // Keep the two-slot guard even for partial orders. Repeated occurrences
+        // of the target share one flag, so none can keep the table visible.
+        let mut visible = self.order.iter().filter(|k| self.is_visible(k));
+        match visible.next() {
+            None => false,
+            Some(first) if first == key => visible.any(|other| other != key),
+            Some(_) => visible.next().is_some(),
+        }
     }
 
     /// Moves `key` by `delta` steps (`-1` = earlier/up, `+1` = later/down)

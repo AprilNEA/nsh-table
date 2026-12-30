@@ -174,3 +174,41 @@ fn duplicate_descriptors_keep_the_first_pin_and_last_visibility_default() {
     assert_eq!(repaired.order, ["id", "status", "kernel", "cpu"]);
     assert!(!repaired.is_visible("id"));
 }
+
+#[test]
+fn repeated_keys_do_not_allow_hiding_the_last_visible_column() {
+    let mut columns = sample_cols();
+    columns.push(columns[0].clone());
+    let mut prefs = ColumnPreferences::from_defaults(&columns);
+    assert!(prefs.set_visible("status", false));
+    assert!(prefs.toggle_visibility("cpu"));
+    assert_eq!(prefs.visible_order(), ["id", "id"]);
+    let before = prefs.clone();
+    assert!(!prefs.toggle_visibility("id"));
+    assert!(!prefs.set_visible("id", false));
+    assert_eq!(prefs, before);
+
+    // A later distinct key still permits hiding all occurrences together.
+    assert!(prefs.set_visible("kernel", true));
+    assert!(prefs.toggle_visibility("id"));
+    assert_eq!(prefs.visible_order(), ["kernel"]);
+    assert!(!prefs.set_visible("kernel", false));
+}
+
+#[test]
+fn visibility_edits_keep_partial_orders_and_exact_keys() {
+    let mut prefs = ColumnPreferences {
+        order: ["é", "e\u{301}"].map(str::to_owned).into(),
+        visibility: [("é".into(), true), ("extra".into(), true)].into(),
+        ..Default::default()
+    };
+    // Missing visibility values default to visible, but cannot be edited.
+    assert!(!prefs.toggle_visibility("e\u{301}"));
+    assert!(prefs.set_visible("é", false));
+    assert_eq!(prefs.visible_order(), ["e\u{301}"]);
+    assert!(!prefs.toggle_visibility("extra"));
+    assert!(prefs.set_visible("é", true));
+    assert!(!prefs.set_visible("é", true));
+    assert!(prefs.set_visible("extra", false));
+    assert_eq!(prefs.visible_count(), 2);
+}

@@ -94,6 +94,8 @@ The adapter copies dynamic column keys, titles and the primary sort key directly
 
 ### Column order compatibility
 
+`toggle_visibility` and `set_visible` refuse to hide the last visible column. Repeated occurrences of one key in an unreconciled order share the same visibility flag. The check stops once it has enough evidence that another column will remain visible. Reconcile saved preferences against the current schema to remove stale keys first.
+
 NSH follows the sequence of keys in `columns` within each fixed zone. The adapter writes the complete order back after a drag, including hidden columns. If the user then resets a saved layout, the input sequence changes and the mounted grid reorders. Resized widths follow their keys. Do not retain a definition index across a move.
 
 `DataTableBinding::column_order` remains available for inspection; it is not a native prop. The public move helper also accepts visible-only payloads, preserving hidden anchors.
