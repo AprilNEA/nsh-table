@@ -1,6 +1,6 @@
-//! Saved layouts with pinned, hidden and newly added columns.
+//! Layout reconciliation and saved-view restoration without evaluating rows.
 
-use nsh_table_core::{TableSchema, col};
+use nsh_table_core::{SavedView, SortEntry, TableSchema, TableState, col};
 
 use super::measure;
 
@@ -39,5 +39,38 @@ pub(super) fn run() {
         });
         measure("ordered column specs", || schema.ordered_columns(&saved));
         measure("borrow visible columns", || schema.visible_columns(&saved));
+        measure_restore(count);
+    }
+}
+
+fn measure_restore(count: usize) {
+    let schema = TableSchema::builder(|row: &u32| row.to_string())
+        .columns((0..count).map(|i| {
+            col::text(format!("column-{i}"), "Field", |row: &u32| row.to_string()).filter_text()
+        }))
+        .build();
+    let mut state = TableState {
+        columns: schema.default_preferences(),
+        ..TableState::default()
+    };
+    for column in schema.columns() {
+        state.sorting.entries.push(SortEntry::asc(&column.key));
+        state.filters.set_text(&column.key, "host");
+    }
+    let saved = SavedView::from_state(&state);
+    assert!(saved.restore(&schema).issues.is_empty());
+    println!("Restore: {count} columns");
+    measure("dense query", || saved.query.restore(&schema));
+    measure("saved view + apply", || {
+        saved.restore_into(&schema, &mut state)
+    });
+    if count == 13 {
+        let mut obsolete = TableState::default();
+        obsolete
+            .filters
+            .set_enum("deleted", (0..2_048).map(|i| format!("{i:0128}")));
+        let query = obsolete.query();
+        assert_eq!(query.restore(&schema).issues.len(), 1);
+        measure("drop stale 256 KiB enum filter", || query.restore(&schema));
     }
 }

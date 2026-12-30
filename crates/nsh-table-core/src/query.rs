@@ -1,8 +1,12 @@
 //! Query snapshots and schema-aware saved views, independent of row selection.
 
-use std::{collections::BTreeSet, fmt};
+use std::{
+    collections::{BTreeSet, HashMap},
+    fmt,
+};
 
 use crate::{
+    column::ColumnDef,
     filter::{FilterKind, FilterState, FilterValue},
     model::{PaginationState, TableState},
     preferences::ColumnPreferences,
@@ -88,7 +92,15 @@ impl TableQuery {
     /// A zero page size becomes one. The page index is preserved because neither
     /// the schema nor a loaded page determines the full result count.
     pub fn restore<T: 'static>(&self, schema: &TableSchema<T>) -> QueryRestore {
-        let mut query = self.clone();
+        let mut query = Self {
+            filters: FilterState {
+                search: self.filters.search.clone(),
+                ..FilterState::default()
+            },
+            sorting: SortingState::default(),
+            pagination: self.pagination,
+        };
+        let find = column_lookup(self, schema);
         let mut issues = Vec::new();
         let mut seen = BTreeSet::new();
         query.sorting.entries = self
@@ -97,7 +109,7 @@ impl TableQuery {
             .iter()
             .enumerate()
             .filter_map(|(index, entry)| {
-                let reason = match schema.column(&entry.key) {
+                let reason = match find(&entry.key) {
                     None => Some("column no longer exists; sort entry dropped"),
                     Some(col) if !col.is_sortable() => {
                         Some("column is no longer sortable; sort entry dropped")
@@ -119,8 +131,11 @@ impl TableQuery {
                 }
             })
             .collect();
-        query.filters.columns.retain(|key, value| {
-            let reason = match schema.column(key) {
+        // Discard an incompatible filter before copying its potentially large
+        // selection or text payload.
+        let mut rejected = Vec::new();
+        for (key, value) in &self.filters.columns {
+            let reason = match find(key) {
                 None => Some("column no longer exists; filter dropped"),
                 Some(col) => match col.filter_kind() {
                     None => Some("column is no longer filterable; filter dropped"),
@@ -129,11 +144,21 @@ impl TableQuery {
             };
             if let Some(reason) = reason {
                 issue(&mut issues, format!("filters.columns[{key:?}]"), reason);
-                false
-            } else {
-                true
+                rejected.push(key);
             }
-        });
+        }
+        if rejected.is_empty() {
+            // Keep the existing B-tree shape for a compatible query.
+            query.filters.columns = self.filters.columns.clone();
+        } else if rejected.len() < self.filters.columns.len() {
+            // Rejections follow the same sorted order as the source.
+            let mut rejected = rejected.into_iter().peekable();
+            for (key, value) in &self.filters.columns {
+                if rejected.next_if_eq(&key).is_none() {
+                    query.filters.columns.insert(key.clone(), value.clone());
+                }
+            }
+        }
         if let Some(page) = &mut query.pagination
             && page.page_size == 0
         {
@@ -145,6 +170,50 @@ impl TableQuery {
             );
         }
         QueryRestore { query, issues }
+    }
+}
+
+// The index borrows only for this restoration. Resolve duplicate keys to
+// the first definition, just like TableSchema::column on the direct path.
+fn column_lookup<'a, T: 'static>(
+    query: &'a TableQuery,
+    schema: &'a TableSchema<T>,
+) -> impl Fn(&str) -> Option<&'a ColumnDef<T>> + 'a {
+    let columns = schema.columns();
+    let sorts = &query.sorting.entries;
+    let filters = &query.filters.columns;
+    let count = sorts.len().saturating_add(filters.len());
+    // Hashing the whole schema costs more than scanning small queries.
+    let index = (count >= 48 && columns.len() >= 64).then(|| {
+        let mut matches = HashMap::with_capacity(count.min(columns.len()));
+        if count >= columns.len() {
+            for column in columns {
+                matches.entry(column.key.as_str()).or_insert(Some(column));
+            }
+        } else {
+            // For sparse requests, index only the requested keys and stop
+            // as soon as the last distinct key has a match.
+            for key in sorts.iter().map(|s| &s.key).chain(filters.keys()) {
+                matches.insert(key.as_str(), None);
+            }
+            let mut missing = matches.len();
+            for column in columns {
+                if let Some(slot) = matches.get_mut(column.key.as_str())
+                    && slot.is_none()
+                {
+                    *slot = Some(column);
+                    missing -= 1;
+                    if missing == 0 {
+                        break;
+                    }
+                }
+            }
+        }
+        matches
+    });
+    move |key| match &index {
+        Some(index) => index.get(key).copied().flatten(),
+        None => schema.column(key),
     }
 }
 
@@ -250,49 +319,57 @@ fn report_columns(
     restored: &ColumnPreferences,
     issues: &mut Vec<RestoreIssue>,
 ) {
-    let mut seen = BTreeSet::new();
-    for (index, key) in saved.order.iter().enumerate() {
-        let reason = if !restored.visibility.contains_key(key) {
-            Some("column no longer exists; order entry dropped")
-        } else if !seen.insert(key.as_str()) {
-            Some("duplicate column; order entry dropped")
-        } else {
-            None
-        };
-        if let Some(reason) = reason {
-            issue(issues, format!("columns.order[{index}] ({key})"), reason);
-        }
-    }
+    // Reconciliation emits each known key exactly once. An unchanged
+    // sequence therefore has no duplicate or obsolete entries to report.
     if saved.order != restored.order {
+        let mut seen = BTreeSet::new();
+        for (index, key) in saved.order.iter().enumerate() {
+            let reason = if !restored.visibility.contains_key(key) {
+                Some("column no longer exists; order entry dropped")
+            } else if !seen.insert(key.as_str()) {
+                Some("duplicate column; order entry dropped")
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                issue(issues, format!("columns.order[{index}] ({key})"), reason);
+            }
+        }
         issue(
             issues,
             "columns.order",
             "column order reconciled with current schema columns and pin zones",
         );
     }
-    for (key, visible) in &saved.visibility {
-        match restored.visibility.get(key) {
-            None => issue(
-                issues,
-                format!("columns.visibility[{key:?}]"),
-                "column no longer exists; visibility dropped",
-            ),
-            Some(next) if next != visible => issue(
-                issues,
-                format!("columns.visibility[{key:?}]"),
-                "visibility repaired to keep at least one column visible",
-            ),
-            Some(_) => {}
+    if saved.visibility != restored.visibility {
+        for (key, visible) in &saved.visibility {
+            match restored.visibility.get(key) {
+                None => issue(
+                    issues,
+                    format!("columns.visibility[{key:?}]"),
+                    "column no longer exists; visibility dropped",
+                ),
+                Some(next) if next != visible => issue(
+                    issues,
+                    format!("columns.visibility[{key:?}]"),
+                    "visibility repaired to keep at least one column visible",
+                ),
+                Some(_) => {}
+            }
+        }
+        for key in restored.visibility.keys() {
+            if !saved.visibility.contains_key(key) {
+                issue(
+                    issues,
+                    format!("columns.visibility[{key:?}]"),
+                    "missing visibility initialized from schema defaults and visible-column policy",
+                );
+            }
         }
     }
-    for key in restored.visibility.keys() {
-        if !saved.visibility.contains_key(key) {
-            issue(
-                issues,
-                format!("columns.visibility[{key:?}]"),
-                "missing visibility initialized from schema defaults and visible-column policy",
-            );
-        }
+    // Reconciliation can drop widths but never inserts a width.
+    if saved.widths.len() == restored.widths.len() {
+        return;
     }
     for key in saved.widths.keys() {
         if !restored.widths.contains_key(key) {

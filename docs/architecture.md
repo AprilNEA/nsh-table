@@ -55,6 +55,8 @@ The client extracts the primary key once per matching row when sorting is needed
 
 `state.query()` takes a snapshot. `state.apply_query(&query)` trusts its input. For stored or external data, use `query.restore(&schema)` or `SavedView::restore_into(&schema, &mut state)`. Restoration reports dropped or repaired settings, reconciles column preferences, and preserves the target's selection. A removed filter can broaden a result: review `restore` before applying it if silent changes would be surprising. The application owns record names, versioning, storage and request cancellation.
 
+Restoring a query checks each filter against the current schema before copying its value. For example, a large list of selected tags is not copied if its column has disappeared. For many settings on a wide table, restoration builds a temporary lookup from borrowed keys. It never reads business rows or retains a second schema. Repairs are reported in sort priority order, then filter key order, then pagination and layout order.
+
 ## What updates a mounted table?
 
 Create the binding once. Share an `Rc<TableSchema<T>>` with other controls that need the same schema.
