@@ -38,6 +38,34 @@ fn Layout() -> impl IntoElement {
             s.columns.order = vec!["team".into(), "code".into(), "name".into()];
         })
     });
+    on_key("f4", move |_| {
+        state.update(|s| {
+            // Rewrite equal-length keys in place: neither allocation identity
+            // nor the number of entries identifies a particular layout.
+            for key in &mut s.columns.order {
+                match key.as_str() {
+                    "name" => key.replace_range(.., "team"),
+                    "team" => key.replace_range(.., "name"),
+                    _ => {}
+                }
+            }
+        });
+    });
+    on_key("f5", move |_| {
+        state.update(|s| {
+            s.selection.toggle("1");
+            s.filters.set_search("Item");
+        });
+    });
+    on_key("f6", move |_| {
+        batch(|| {
+            state.update(|s| s.columns.order.reverse());
+            state.update(|s| s.columns.order.reverse());
+            state.update(|s| {
+                s.columns.toggle_visibility("code");
+            });
+        });
+    });
     view()
         .flex_1()
         .child(table.into_element().test_id("grid").flex_1())
@@ -110,5 +138,31 @@ fn external_order_and_visibility_keep_dragged_widths_by_key() -> Result<(), Stri
     app.wait_for("Order name/team/code")?;
     assert!(x(&app, "Name") < x(&app, "Team"));
     assert_eq!(app.screen().id("id:grid")?, grid);
+    Ok(())
+}
+
+#[test]
+fn same_length_key_updates_and_batched_visibility_reach_the_same_grid() -> Result<(), String> {
+    let mut app = start::<Layout>()?;
+    let grid = app.screen().id("id:grid")?;
+    for _ in 0..2 {
+        app.press_key("f5")?;
+        app.press_key("f4")?;
+        app.wait_for("Order team/code/name")?;
+        assert!(x(&app, "Team") < x(&app, "Name"));
+        assert!(!app.shows("Code"));
+        app.press_key("f6")?;
+        app.wait_for("Code")?;
+        assert!(x(&app, "Team") < x(&app, "Code"));
+        assert!(x(&app, "Code") < x(&app, "Name"));
+        app.press_key("f5")?;
+        app.press_key("f4")?;
+        app.wait_for("Order name/code/team")?;
+        assert!(x(&app, "Name") < x(&app, "Code"));
+        assert!(x(&app, "Code") < x(&app, "Team"));
+        app.press_key("f1")?;
+        assert!(!app.shows("Code"));
+        assert_eq!(app.screen().id("id:grid")?, grid);
+    }
     Ok(())
 }

@@ -1,5 +1,6 @@
 //! Live bindings for a retained NSH `DataTable`.
 
+mod layout;
 mod projection;
 
 use std::{collections::HashMap, rc::Rc};
@@ -195,8 +196,8 @@ impl ReactiveTable {
 
         // A columns update cancels active native gestures. Track only layout
         // intent, not widths (reported on every resize step) or query state.
-        let visibility = computed(move || state.with(|s| s.columns.visibility.clone()));
-        let order = computed(move || state.with(|s| s.columns.order.clone()));
+        let visibility = layout::layout_field(state, |columns| &columns.visibility);
+        let order = layout::layout_field(state, |columns| &columns.order);
         let columns = {
             let schema = Rc::clone(&schema);
             move || {
