@@ -351,6 +351,16 @@ fn main() {
             "client: load + ID desc, page 25",
             &schema,
             &rows,
+            multi.clone(),
+            &ordered,
+        );
+        // A unique primary key must not need any secondary comparisons.
+        multi.sorting.entries.reverse();
+        let ordered: Vec<_> = (0..rows.len()).rev().collect();
+        measure_page(
+            "client: ID desc + load, page 25",
+            &schema,
+            &rows,
             multi,
             &ordered,
         );

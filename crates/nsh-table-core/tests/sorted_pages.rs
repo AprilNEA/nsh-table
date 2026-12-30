@@ -269,3 +269,88 @@ fn oversized_secondary_keys_still_use_later_keys_and_keep_source_order() {
         );
     }
 }
+
+#[test]
+fn partial_pages_resolve_complete_ties_in_source_order() {
+    // Interleave 67 groups of 97 rows each. Some pages start and end in the
+    // same group, others straddle two groups; the last key still has ties.
+    let rows: Vec<usize> = (0..67 * 97).map(|i| i * 37 % (67 * 97)).collect();
+    let reads = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = Arc::clone(&reads);
+    let schema = TableSchema::builder(|n: &usize| n.to_string())
+        .column(col::text("group", "Group", |n: &usize| {
+            (n % 67).to_string()
+        }))
+        .column(col::text("level", "Level", move |n: &usize| {
+            seen.lock().unwrap().push(*n);
+            (n / 67 % 11).to_string()
+        }))
+        .column(col::text("rank", "Rank", |n: &usize| {
+            (n / 67 % 3).to_string()
+        }))
+        .build();
+    let mut state = TableState::default();
+    state.sorting.entries = vec![
+        SortEntry::desc("group"),
+        SortEntry::asc("level"),
+        SortEntry::desc("rank"),
+    ];
+    let mut expected: Vec<_> = (0..rows.len()).collect();
+    expected.sort_by_key(|&i| {
+        let n = rows[i];
+        (66 - n % 67, n / 67 % 11, 2 - n / 67 % 3)
+    });
+    for size in [1, 7, 25, 96, 97, 98] {
+        let pages: Vec<_> = expected.chunks(size).collect();
+        for page_index in [0, 1, 97 / size, pages.len() / 2, pages.len() - 1] {
+            reads.lock().unwrap().clear();
+            state.pagination = Some(PaginationState {
+                page_index,
+                page_size: size,
+            });
+            let page = evaluate(&schema, &rows, &state, ProcessingMode::Client);
+            let wanted = pages[page_index];
+            assert_eq!(page.visible_indices, wanted);
+            let high = rows[wanted[0]] % 67;
+            let low = rows[*wanted.last().unwrap()] % 67;
+            let complete: Vec<_> = (low..=high)
+                .rev()
+                .flat_map(|group| rows.iter().copied().filter(move |n| n % 67 == group))
+                .collect();
+            assert_eq!(*reads.lock().unwrap(), complete);
+        }
+    }
+}
+
+#[test]
+fn uncached_secondary_comparison_keeps_source_ties_after_partitioning() {
+    // A stride of 65 visits all 16 primary keys, rather than repeatedly
+    // sampling the same section and choosing a full stable sort.
+    let rows: Vec<_> = (0..16 * 65usize).rev().collect();
+    let schema = TableSchema::builder(|i: &usize| i.to_string())
+        .column(col::text("section", "Section", |i: &usize| {
+            (i * 7 % 16).to_string()
+        }))
+        .column(col::text("large", "Large", |i: &usize| {
+            let mut text = String::with_capacity(128 * 1024);
+            text.push(if i.is_multiple_of(3) { 'A' } else { 'B' });
+            text
+        }))
+        .build();
+    let mut state = TableState::default();
+    state.sorting.entries = vec![SortEntry::asc("section"), SortEntry::desc("large")];
+    let mut expected: Vec<_> = (0..rows.len()).collect();
+    expected.sort_by_key(|&i| (rows[i] * 7 % 16, rows[i].is_multiple_of(3)));
+    for page_index in [0, 3, 28, 60] {
+        state.pagination = Some(PaginationState {
+            page_index,
+            page_size: 17,
+        });
+        let page = evaluate(&schema, &rows, &state, ProcessingMode::Client);
+        let start = page_index * 17;
+        assert_eq!(
+            page.visible_indices,
+            &expected[start..(start + 17).min(rows.len())]
+        );
+    }
+}

@@ -52,28 +52,34 @@ impl<T: 'static> ResolvedSort<'_, T> {
                 }
                 let start = window.start.saturating_sub(group.start);
                 let end = window.end.min(group.end) - group.start;
-                if level == self.secondary.len() {
-                    order_final_key(&mut keys, direction, start..end);
-                    for (dst, key) in indices[start..end].iter_mut().zip(&keys[start..end]) {
-                        *dst = key.0;
-                    }
+                let last = level == self.secondary.len();
+                let partial = order_page(&mut keys, direction, start..end, last);
+                // Equal endpoints of a fully sorted group imply one complete
+                // tie. Stable sorting left the indices in source order, so
+                // there is no need to copy and scan the whole group again.
+                if !last && !partial && equal(&keys[0], &keys[keys.len() - 1]) {
+                    children.push(group);
+                    continue;
+                }
+                let range = if last {
+                    start..end
                 } else {
-                    keys.sort_by(|a, b| direction.apply(a.1.cmp_asc(&b.1)));
-                    // Include every member of each boundary tie, even if it
-                    // currently falls outside the requested page.
-                    let equal = |a: &KeyedRow, b: &KeyedRow| a.1.cmp_asc(&b.1) == Ordering::Equal;
-                    let left = keys[..start].partition_point(|key| !equal(key, &keys[start]));
-                    let right = end + keys[end..].partition_point(|key| equal(key, &keys[end - 1]));
-                    for (dst, key) in indices[left..right].iter_mut().zip(&keys[left..right]) {
-                        *dst = key.0;
-                    }
-                    // Equality must use the comparator: NaNs are tied, but
-                    // negative and positive zero are not.
-                    let mut offset = group.start + left;
-                    for tie in keys[left..right].chunk_by(equal) {
+                    include_ties(&mut keys, start..end, partial)
+                };
+                for (dst, key) in indices[range.clone()].iter_mut().zip(&keys[range.clone()]) {
+                    *dst = key.0;
+                }
+                if !last {
+                    let mut offset = range.start;
+                    for tie in keys[range].chunk_by(equal) {
                         let end = offset + tie.len();
                         if tie.len() > 1 {
-                            children.push(offset..end);
+                            if partial {
+                                // Restore the original order within this tie before
+                                // reading the next key. Only row indices need to move.
+                                indices[offset..end].sort_unstable();
+                            }
+                            children.push(group.start + offset..group.start + end);
                         }
                         offset = end;
                     }
@@ -129,16 +135,32 @@ fn order_uncached<T: 'static>(indices: &mut [usize], rows: &[T], columns: &[Sort
     });
 }
 
-fn order_final_key(keys: &mut [KeyedRow], direction: SortDirection, window: Range<usize>) {
+// Equality must use the comparator: NaNs tie, signed zeros do not.
+fn equal(a: &KeyedRow, b: &KeyedRow) -> bool {
+    a.1.cmp_asc(&b.1) == Ordering::Equal
+}
+
+// Returns true if only the requested window is ordered. Partition at the
+// nearest outside ranks so we can tell if a tie extends past either edge.
+fn order_page(
+    keys: &mut [KeyedRow],
+    direction: SortDirection,
+    window: Range<usize>,
+    last: bool,
+) -> bool {
     let compare = |a: &KeyedRow, b: &KeyedRow| direction.apply(a.1.cmp_asc(&b.1));
-    if window.len() > keys.len() / 8 || keys.len() < 64 || prefers_stable_sort(keys) {
+    if window.len() > keys.len() / 8
+        || keys.len() < 64
+        || prefers_stable_sort(keys)
+        || (!last && frequent_ties(keys))
+    {
         keys.sort_by(compare);
-        return;
+        return false;
     }
-    // The input order within this group is still the original source order.
-    // The explicit tiebreaker makes even unstable partitioning stable for users.
-    let stable = |a: &KeyedRow, b: &KeyedRow| compare(a, b).then_with(|| a.0.cmp(&b.0));
     let Range { start, end } = window;
+    let stable = |a: &KeyedRow, b: &KeyedRow| {
+        compare(a, b).then_with(|| if last { a.0.cmp(&b.0) } else { Ordering::Equal })
+    };
     // Discard the larger outside partition first to reduce the second pass.
     if end <= keys.len() - start {
         keys.select_nth_unstable_by(end, stable);
@@ -152,6 +174,50 @@ fn order_final_key(keys: &mut [KeyedRow], direction: SortDirection, window: Rang
         }
     }
     keys[start..end].sort_unstable_by(stable);
+    true
+}
+
+// The adjacent pivots bound their entire outside partitions. When a pivot
+// ties with its page edge, pull every equal key into the contiguous run.
+fn include_ties(keys: &mut [KeyedRow], window: Range<usize>, partial: bool) -> Range<usize> {
+    let Range { start, end } = window;
+    if !partial {
+        let left = keys[..start].partition_point(|k| !equal(k, &keys[start]));
+        let right = end + keys[end..].partition_point(|k| equal(k, &keys[end - 1]));
+        return left..right;
+    }
+    let mut left = start;
+    if start > 0 && equal(&keys[start - 1], &keys[start]) {
+        for i in (0..start).rev() {
+            if equal(&keys[i], &keys[start]) {
+                left -= 1;
+                keys.swap(i, left);
+            }
+        }
+    }
+    let mut right = end;
+    if end < keys.len() && equal(&keys[end], &keys[end - 1]) {
+        for i in end..keys.len() {
+            if equal(&keys[i], &keys[end - 1]) {
+                keys.swap(i, right);
+                right += 1;
+            }
+        }
+    }
+    left..right
+}
+
+// A page through a large tie still needs all its members. Sample across
+// the input so an ordered prefix alone does not choose the algorithm.
+fn frequent_ties(keys: &[KeyedRow]) -> bool {
+    let stride = keys.len() / 16;
+    let mut sample: [_; 16] = std::array::from_fn(|i| &keys[i * stride]);
+    sample.sort_unstable_by(|a, b| a.1.cmp_asc(&b.1));
+    sample
+        .windows(2)
+        .filter(|pair| equal(pair[0], pair[1]))
+        .nth(5)
+        .is_some()
 }
 
 // The standard stable sort exploits existing runs and low cardinality. A
