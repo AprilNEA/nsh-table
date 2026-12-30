@@ -108,10 +108,18 @@ impl RowSelectionState {
         if self.selected.is_empty() {
             return CheckState::Unchecked;
         }
-        let Some((first, rest)) = visible_ids.split_first() else {
+        let Some((first, mut rest)) = visible_ids.split_first() else {
             return CheckState::Unchecked;
         };
         let checked = self.is_selected(first.as_ref());
+        // A mixed page often resolves on its second row. Don't open a tree
+        // range until two selected IDs have passed the ordinary check.
+        if checked && let Some((second, tail)) = rest.split_first() {
+            if !self.is_selected(second.as_ref()) {
+                return CheckState::Indeterminate;
+            }
+            rest = &tail[self.selected_prefix(tail)..];
+        }
         if rest
             .iter()
             .any(|id| self.is_selected(id.as_ref()) != checked)
@@ -127,13 +135,42 @@ impl RowSelectionState {
     /// Toggles all currently visible rows: if all are selected, unselects them;
     /// otherwise selects all visible rows while preserving off-page selections.
     pub fn toggle_all_visible<S: AsRef<str>>(&mut self, visible_ids: &[S]) {
-        if let Some(first) = visible_ids
+        let prefix = self.selected_prefix(visible_ids);
+        if prefix == self.selected.len() && prefix == visible_ids.len() {
+            // The entire set matched distinct IDs in sequence. Unlike clear(),
+            // unchecking the current page must keep the Shift anchor.
+            self.selected.clear();
+        } else if let Some(first) = visible_ids[prefix..]
             .iter()
             .position(|id| !self.is_selected(id.as_ref()))
         {
-            self.select(&visible_ids[first..]);
+            self.select(&visible_ids[prefix + first..]);
         } else {
             self.unselect(visible_ids);
+        }
+    }
+
+    // A page in ID order often follows the set exactly. Stop on the first
+    // mismatch: a gap, duplicate or order change requires membership checks.
+    fn selected_prefix<S: AsRef<str>>(&self, ids: &[S]) -> usize {
+        use std::ops::Bound::{Included, Unbounded};
+
+        if ids.len() < 32 || self.selected.len() < 32 {
+            return 0;
+        }
+        let first = ids[0].as_ref();
+        if first <= ids[1].as_ref() {
+            let keys = self.selected.range::<str, _>((Included(first), Unbounded));
+            ids.iter()
+                .zip(keys)
+                .take_while(|(id, key)| id.as_ref() == key.as_str())
+                .count()
+        } else {
+            let keys = self.selected.range::<str, _>((Unbounded, Included(first)));
+            ids.iter()
+                .zip(keys.rev())
+                .take_while(|(id, key)| id.as_ref() == key.as_str())
+                .count()
         }
     }
 

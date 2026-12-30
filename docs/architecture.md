@@ -23,7 +23,7 @@ The core uses `usize`; native counts and offsets saturate at `u32::MAX`. Update 
 
 ### Selection across pages
 
-`toggle_all_visible` changes only the supplied IDs and leaves the Shift anchor alone. A row can still be the anchor after you uncheck it. When records are deleted, call `selection.retain_existing(&all_ids)` with the complete list of valid IDs. Passing only one page or the current server window drops off-page selections and any anchor outside that window.
+`toggle_all_visible` changes only the supplied IDs and leaves the Shift anchor alone. A row can still be the anchor after you uncheck it. For large pages, the header and bulk toggle can walk consecutive selected IDs in either direction. IDs need not be sorted or unique: a mismatch falls back to individual membership checks. When records are deleted, call `selection.retain_existing(&all_ids)` with the complete list of valid IDs. Passing only one page or the current server window drops off-page selections and any anchor outside that window.
 
 ### Client pages and facets
 

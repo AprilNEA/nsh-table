@@ -203,3 +203,48 @@ fn saved_selection_keeps_sorted_members_and_an_unchecked_anchor() {
     restored.select_range(&["a", "b", "c", "d"], "d");
     assert!(restored.ids().eq(["a", "b", "c", "d", "z"]));
 }
+
+#[test]
+fn unchecking_a_whole_ordered_set_keeps_the_shift_anchor() {
+    let mut page: Vec<_> = (0..256).map(|i| format!("row-{i:03}")).collect();
+    for _ in 0..2 {
+        let mut selection = RowSelectionState::new();
+        selection.toggle_all_visible(&page);
+        selection.set(&page[93], true);
+        assert_eq!(selection.header_state(&page), CheckState::Checked);
+        selection.toggle_all_visible(&page);
+        assert!(selection.is_empty());
+        assert_eq!(selection.header_state(&page), CheckState::Unchecked);
+        selection.select_range(&page, &page[96]);
+        assert_eq!(selection.len(), 4);
+        assert!(page[93..=96].iter().all(|key| selection.is_selected(key)));
+        page.reverse();
+    }
+}
+
+#[test]
+fn equal_counts_do_not_prove_an_ordered_page_is_the_selection() {
+    let all: Vec<_> = (0..128).map(|i| format!("東京-{i:03}")).collect();
+    let mut initial = RowSelectionState::new();
+    initial.toggle_all_visible(&all);
+    for gap in [0, 1, 31, 32, 64, 126, 127] {
+        let mut page: Vec<_> = all.iter().map(String::as_str).collect();
+        page[gap] = page[(gap + 1) % page.len()];
+        for _ in 0..2 {
+            let mut selection = initial.clone();
+            assert_eq!(selection.header_state(&page), CheckState::Checked);
+            selection.toggle_all_visible(&page);
+            assert!(selection.ids().eq([all[gap].as_str()]));
+            page.reverse();
+        }
+        page[gap] = "new";
+        let mut selection = initial.clone();
+        assert_eq!(selection.header_state(&page), CheckState::Indeterminate);
+        selection.toggle_all_visible(&page);
+        assert!(selection.is_selected("new"));
+        assert_eq!(selection.len(), all.len() + 1);
+        assert_eq!(selection.header_state(&page), CheckState::Checked);
+        selection.toggle_all_visible(&page);
+        assert!(selection.ids().eq([all[gap].as_str()]));
+    }
+}
