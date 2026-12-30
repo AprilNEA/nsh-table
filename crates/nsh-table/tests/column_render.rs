@@ -164,3 +164,59 @@ fn column_wins_over_table_and_none_uses_text_not_the_table_callback() -> Result<
     assert!(!app.shows("Old"));
     Ok(())
 }
+
+#[component]
+fn Alternating() -> impl IntoElement {
+    let schema =
+        TableSchema::builder(u32::to_string)
+            .columns(["left", "last", "list"].map(|key| {
+                col::text(key, key, move |row: &u32| format!("{key}:{row}")).width(140.0)
+            }))
+            .build();
+    let state = signal(TableState {
+        columns: schema.default_preferences(),
+        ..TableState::default()
+    });
+    let rows = signal(vec![1_u32, 2]);
+    on_key("f1", move |_| {
+        state.update(|s| {
+            s.columns.order.reverse();
+            s.columns.toggle_visibility("last");
+        });
+    });
+    on_key("f2", move |_| rows.set(vec![3, 4]));
+    ReactiveTable::new(schema, rows.read_only(), state, ProcessingMode::Client)
+        .render_cell(|cell| {
+            let key = cell.key();
+            let id = cell.row().id();
+            assert_eq!(cell.content().text, format!("{key}:{id}"));
+            Some(text(format!("{key}/{id}")))
+        })
+        .into_element()
+        .test_id("grid")
+        .flex_1()
+}
+
+#[test]
+fn table_renderer_rechecks_each_key_across_layout_and_data_changes() -> Result<(), String> {
+    let mut app = start::<Alternating>()?;
+    let grid = app.screen().id("id:grid")?;
+    for key in ["left", "last", "list"] {
+        for id in [1, 2] {
+            app.wait_for(&format!("{key}/{id}"))?;
+        }
+    }
+    app.press_key("f1")?;
+    app.press_key("f2")?;
+    app.wait_for("list/3")?;
+    app.wait_for("left/4")?;
+    assert!(!app.shows("last/3"));
+    app.press_key("f1")?;
+    for key in ["left", "last", "list"] {
+        for id in [3, 4] {
+            app.wait_for(&format!("{key}/{id}"))?;
+        }
+    }
+    assert_eq!(app.screen().id("id:grid")?, grid);
+    Ok(())
+}

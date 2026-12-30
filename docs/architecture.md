@@ -82,6 +82,8 @@ let table = table.render_column("health", |cell| {
 
 The adapter attaches the same renderer to the matching key after a move or visibility change. Chain calls for different keys; the last call for a key wins. A column renderer takes precedence over `render_cell`, regardless of call order. Without either, NSH draws native text. Returning `None` from either callback creates a single-line text element; it does not delegate to another renderer or opt back into native drawing. Native data still includes text for every column. Only custom cells need a second read for structured `CellInfo`.
 
+Each custom renderer remembers one schema position. It checks the current key before using that position and searches the schema on a mismatch. It never saves a native display index, row or cell value. Changing row data or accessor signals still refreshes the content.
+
 ### Native column strings
 
 The adapter copies dynamic column keys, titles and the primary sort key directly into NSH's shared string storage. The native values do not borrow a temporary resolved column or the table state. Column order uses the same native keys as the definitions, including hidden columns. No case folding or Unicode normalization is applied to keys.
