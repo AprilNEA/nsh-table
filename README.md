@@ -2,7 +2,7 @@
 
 Reactive data tables for [Native Shell](https://github.com/longbridge/nsh) apps in Rust. Define columns on your own row type and keep the data in your application.
 
-[NSH API](https://docs.rs/nsh-table/) · [Pure Rust API](https://docs.rs/nsh-table-core/) · [Examples](https://github.com/AprilNEA/nsh-table/blob/master/docs/architecture.md)
+[NSH API](https://docs.rs/nsh-table/) · [Pure Rust API](https://docs.rs/nsh-table-core/) · [Examples](https://github.com/AprilNEA/nsh-table/blob/master/docs/architecture.md) · [Benchmarks](https://github.com/AprilNEA/nsh-table/blob/master/docs/benchmarks.md)
 
 ## Features
 
@@ -49,6 +49,19 @@ The mounted grid follows `state.columns.order` and writes native moves back by k
 ### Custom cells by column
 
 Use `table.render_column("health", render_health)` for a status badge or an action. Other columns keep their native text path unless you also set `render_cell` on the table. Neither rendering nor live ordering needs a Cargo feature. See [column rendering](docs/architecture.md#column-rendering) for fallback rules.
+
+## Performance on 100,000 rows
+
+Each query returns a 25-row page from the middle of the results. The table shows median process CPU time per `evaluate` call on an Apple M5 Max, not UI latency or frame rate.
+
+| Workload | 0.1.1 | 0.2.18 | CPU time reduction |
+| --- | ---: | ---: | ---: |
+| Plain page | 194.688 µs | 0.355 µs | 99.82% |
+| Two-key sort | 46.700 ms | 1.086 ms | 97.66% |
+| Eight range filters and facets | 74.457 ms | 3.901 ms | 94.73% |
+| Search, two filters and two-key sort | 16.537 ms | 8.034 ms | 51.38% |
+
+Median CPU time was unchanged for a 128-row server window. Reductions use paired runs, not the ratio of the displayed medians. See the [full results, trade-offs and reproduction steps](https://github.com/AprilNEA/nsh-table/blob/master/docs/benchmarks.md).
 
 ## Try it locally
 

@@ -143,7 +143,9 @@ Only the commit operation needs `T: Clone`. The guarantee covers independent row
 
 ## Verification toward 1.0
 
+See [Benchmarks](benchmarks.md) for the 0.1.1 to 0.2.18 core comparison, the raw samples and how to repeat it. The local suites below measure one checkout at a time. Neither times a mounted grid update.
+
 - Run `cargo run -p nsh-table --example fleet_workflow` for the [desktop workflow](../crates/nsh-table/examples/fleet_workflow.rs) under NSH Headless. The [interaction tests](../crates/nsh-table/tests/workflows.rs) exercise input and reactive updates, not visual appearance.
-- Run `cargo bench -p nsh-table-core --bench workflows` for 10k and 100k rows. Compare medians on the same machine. The [retained-grid tests](../crates/nsh-table/tests/reactive.rs) also count accessor calls so selection and resizing cannot silently reprocess the full dataset.
-- Run `cargo bench -p nsh-table --bench binding` to time one-shot native data projection for four columns, including a hidden column. It excludes query evaluation, layout and painting.
+- Run `cargo bench --locked -p nsh-table-core --bench workflows` for 10k and 100k rows. Compare medians on the same machine. The [retained-grid tests](../crates/nsh-table/tests/reactive.rs) also count accessor calls so selection and resizing cannot silently reprocess the full dataset.
+- Run `cargo bench --locked -p nsh-table --bench binding` to time one-shot native data projection for four columns, including a hidden column. It excludes query evaluation, layout and painting.
 - Before a stable release, review the public API and saved-data compatibility, check the declared minimum toolchains, and verify keyboard, focus and visuals in a desktop application. Keep upstream-only features opt-in until a released NSH build passes the same interaction suite.

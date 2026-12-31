@@ -1,0 +1,406 @@
+workload,run,block,order,calls_per_slot,unit,slot_1,slot_2,slot_3,slot_4
+Plain page,first,1,ABBA,128,cpu_ns,24864000,46000,44000,24855000
+Plain page,first,2,BAAB,128,cpu_ns,46000,24989000,24851000,47000
+Plain page,first,3,ABBA,128,cpu_ns,24834000,45000,45000,24915000
+Plain page,first,4,BAAB,128,cpu_ns,45000,24925000,24902000,45000
+Plain page,first,5,ABBA,128,cpu_ns,24897000,43000,43000,24910000
+Plain page,first,6,BAAB,128,cpu_ns,47000,24907000,25110000,54000
+Plain page,first,7,ABBA,128,cpu_ns,24953000,45000,44000,24900000
+Plain page,first,8,BAAB,128,cpu_ns,46000,24974000,24954000,45000
+Plain page,first,9,ABBA,128,cpu_ns,24938000,46000,45000,25053000
+Plain page,first,10,BAAB,128,cpu_ns,46000,24951000,24826000,44000
+Plain page,first,11,ABBA,128,cpu_ns,25197000,45000,45000,24934000
+Plain page,first,12,BAAB,128,cpu_ns,47000,24941000,24982000,45000
+Plain page,first,13,ABBA,128,cpu_ns,24911000,46000,46000,24875000
+Plain page,first,14,BAAB,128,cpu_ns,48000,24954000,25025000,45000
+Plain page,first,15,ABBA,128,cpu_ns,24905000,44000,43000,24771000
+Plain page,first,16,BAAB,128,cpu_ns,53000,24787000,24820000,53000
+Plain page,first,17,ABBA,128,cpu_ns,24992000,45000,43000,24778000
+Plain page,first,18,BAAB,128,cpu_ns,44000,24993000,24886000,51000
+Plain page,first,19,ABBA,128,cpu_ns,24915000,44000,44000,24907000
+Plain page,first,20,BAAB,128,cpu_ns,51000,25240000,25297000,53000
+Plain page,first,21,ABBA,128,cpu_ns,25316000,50000,50000,25271000
+Numeric range filter and bounds,first,1,ABBA,4,cpu_ns,5074000,2159000,2086000,5090000
+Numeric range filter and bounds,first,2,BAAB,4,cpu_ns,2032000,4869000,4640000,2075000
+Numeric range filter and bounds,first,3,ABBA,4,cpu_ns,5401000,2140000,2208000,5133000
+Numeric range filter and bounds,first,4,BAAB,4,cpu_ns,2115000,5316000,5314000,2099000
+Numeric range filter and bounds,first,5,ABBA,4,cpu_ns,4933000,2170000,2101000,5137000
+Numeric range filter and bounds,first,6,BAAB,4,cpu_ns,1964000,5114000,4695000,2245000
+Numeric range filter and bounds,first,7,ABBA,4,cpu_ns,4906000,2081000,2010000,5029000
+Numeric range filter and bounds,first,8,BAAB,4,cpu_ns,1948000,4994000,5045000,2068000
+Numeric range filter and bounds,first,9,ABBA,4,cpu_ns,5050000,2073000,2077000,5041000
+Numeric range filter and bounds,first,10,BAAB,4,cpu_ns,2086000,4578000,4563000,2150000
+Numeric range filter and bounds,first,11,ABBA,4,cpu_ns,4580000,2150000,2144000,4572000
+Numeric range filter and bounds,first,12,BAAB,4,cpu_ns,2073000,4880000,4900000,2122000
+Numeric range filter and bounds,first,13,ABBA,4,cpu_ns,4766000,2047000,2040000,4651000
+Numeric range filter and bounds,first,14,BAAB,4,cpu_ns,2090000,4580000,4576000,2144000
+Numeric range filter and bounds,first,15,ABBA,4,cpu_ns,4761000,2042000,2046000,4731000
+Numeric range filter and bounds,first,16,BAAB,4,cpu_ns,2018000,5384000,4836000,2147000
+Numeric range filter and bounds,first,17,ABBA,4,cpu_ns,4709000,2073000,2067000,4609000
+Numeric range filter and bounds,first,18,BAAB,4,cpu_ns,2008000,4718000,4813000,2114000
+Numeric range filter and bounds,first,19,ABBA,4,cpu_ns,5015000,2040000,2060000,4871000
+Numeric range filter and bounds,first,20,BAAB,4,cpu_ns,2014000,4865000,4785000,2159000
+Numeric range filter and bounds,first,21,ABBA,4,cpu_ns,4799000,2031000,2029000,4812000
+Eight range filters and facet bounds,first,1,ABBA,1,cpu_ns,76043000,4337000,3989000,74054000
+Eight range filters and facet bounds,first,2,BAAB,1,cpu_ns,3954000,80234000,79728000,3922000
+Eight range filters and facet bounds,first,3,ABBA,1,cpu_ns,77403000,3940000,3900000,77674000
+Eight range filters and facet bounds,first,4,BAAB,1,cpu_ns,3929000,77426000,76785000,3938000
+Eight range filters and facet bounds,first,5,ABBA,1,cpu_ns,73763000,3943000,3966000,75150000
+Eight range filters and facet bounds,first,6,BAAB,1,cpu_ns,3900000,74831000,73892000,3936000
+Eight range filters and facet bounds,first,7,ABBA,1,cpu_ns,77761000,3917000,3926000,76019000
+Eight range filters and facet bounds,first,8,BAAB,1,cpu_ns,3903000,74931000,74280000,3910000
+Eight range filters and facet bounds,first,9,ABBA,1,cpu_ns,77851000,3898000,3904000,77062000
+Eight range filters and facet bounds,first,10,BAAB,1,cpu_ns,3904000,77321000,74628000,3883000
+Eight range filters and facet bounds,first,11,ABBA,1,cpu_ns,73675000,3908000,3893000,76024000
+Eight range filters and facet bounds,first,12,BAAB,1,cpu_ns,3904000,73271000,74089000,3874000
+Eight range filters and facet bounds,first,13,ABBA,1,cpu_ns,74085000,3898000,3891000,73223000
+Eight range filters and facet bounds,first,14,BAAB,1,cpu_ns,3883000,72830000,73436000,3858000
+Eight range filters and facet bounds,first,15,ABBA,1,cpu_ns,74670000,3864000,3887000,73745000
+Eight range filters and facet bounds,first,16,BAAB,1,cpu_ns,3888000,75562000,75777000,3890000
+Eight range filters and facet bounds,first,17,ABBA,1,cpu_ns,74185000,3901000,3899000,72543000
+Eight range filters and facet bounds,first,18,BAAB,1,cpu_ns,3886000,73251000,71358000,3904000
+Eight range filters and facet bounds,first,19,ABBA,1,cpu_ns,71326000,3897000,3914000,74872000
+Eight range filters and facet bounds,first,20,BAAB,1,cpu_ns,3896000,72614000,73743000,3908000
+Eight range filters and facet bounds,first,21,ABBA,1,cpu_ns,71696000,3864000,3917000,72720000
+Unicode search and text filter,first,1,ABBA,1,cpu_ns,11004000,7882000,7922000,10602000
+Unicode search and text filter,first,2,BAAB,1,cpu_ns,7747000,10708000,10681000,7804000
+Unicode search and text filter,first,3,ABBA,1,cpu_ns,10709000,8357000,8135000,10963000
+Unicode search and text filter,first,4,BAAB,1,cpu_ns,8088000,12214000,12071000,8780000
+Unicode search and text filter,first,5,ABBA,1,cpu_ns,11702000,8066000,8013000,10498000
+Unicode search and text filter,first,6,BAAB,1,cpu_ns,8203000,10832000,10930000,8317000
+Unicode search and text filter,first,7,ABBA,1,cpu_ns,11438000,7952000,7678000,10919000
+Unicode search and text filter,first,8,BAAB,1,cpu_ns,7906000,11249000,11037000,7728000
+Unicode search and text filter,first,9,ABBA,1,cpu_ns,10615000,7816000,7927000,10853000
+Unicode search and text filter,first,10,BAAB,1,cpu_ns,8275000,12176000,11149000,7729000
+Unicode search and text filter,first,11,ABBA,1,cpu_ns,10868000,8097000,8029000,10611000
+Unicode search and text filter,first,12,BAAB,1,cpu_ns,7764000,10670000,10676000,7837000
+Unicode search and text filter,first,13,ABBA,1,cpu_ns,10656000,8244000,7974000,10378000
+Unicode search and text filter,first,14,BAAB,1,cpu_ns,7983000,10364000,10864000,7778000
+Unicode search and text filter,first,15,ABBA,1,cpu_ns,10317000,7917000,8240000,10736000
+Unicode search and text filter,first,16,BAAB,1,cpu_ns,7728000,10271000,10771000,7986000
+Unicode search and text filter,first,17,ABBA,1,cpu_ns,10764000,7739000,8012000,10616000
+Unicode search and text filter,first,18,BAAB,1,cpu_ns,7668000,10228000,10846000,7820000
+Unicode search and text filter,first,19,ABBA,1,cpu_ns,10403000,7998000,7790000,10561000
+Unicode search and text filter,first,20,BAAB,1,cpu_ns,7865000,10321000,10401000,8058000
+Unicode search and text filter,first,21,ABBA,1,cpu_ns,10575000,7810000,8007000,10496000
+"Numeric sort, one page",first,1,ABBA,1,cpu_ns,6833000,919000,914000,7201000
+"Numeric sort, one page",first,2,BAAB,1,cpu_ns,987000,7222000,7191000,983000
+"Numeric sort, one page",first,3,ABBA,1,cpu_ns,7151000,917000,913000,6786000
+"Numeric sort, one page",first,4,BAAB,1,cpu_ns,920000,6912000,7207000,993000
+"Numeric sort, one page",first,5,ABBA,1,cpu_ns,6808000,984000,981000,7216000
+"Numeric sort, one page",first,6,BAAB,1,cpu_ns,916000,7186000,7196000,920000
+"Numeric sort, one page",first,7,ABBA,1,cpu_ns,7207000,921000,913000,7209000
+"Numeric sort, one page",first,8,BAAB,1,cpu_ns,919000,7194000,7151000,921000
+"Numeric sort, one page",first,9,ABBA,1,cpu_ns,7086000,917000,912000,7192000
+"Numeric sort, one page",first,10,BAAB,1,cpu_ns,918000,6974000,6907000,918000
+"Numeric sort, one page",first,11,ABBA,1,cpu_ns,6787000,918000,913000,7231000
+"Numeric sort, one page",first,12,BAAB,1,cpu_ns,917000,7188000,7194000,918000
+"Numeric sort, one page",first,13,ABBA,1,cpu_ns,6881000,917000,912000,6944000
+"Numeric sort, one page",first,14,BAAB,1,cpu_ns,915000,7171000,6857000,917000
+"Numeric sort, one page",first,15,ABBA,1,cpu_ns,6829000,915000,913000,6805000
+"Numeric sort, one page",first,16,BAAB,1,cpu_ns,922000,6840000,7172000,915000
+"Numeric sort, one page",first,17,ABBA,1,cpu_ns,6780000,917000,910000,7097000
+"Numeric sort, one page",first,18,BAAB,1,cpu_ns,919000,7113000,7200000,914000
+"Numeric sort, one page",first,19,ABBA,1,cpu_ns,7054000,913000,918000,6833000
+"Numeric sort, one page",first,20,BAAB,1,cpu_ns,912000,7106000,7049000,923000
+"Numeric sort, one page",first,21,ABBA,1,cpu_ns,6794000,919000,912000,7202000
+"Numeric load ascending, natural ID descending",first,1,ABBA,1,cpu_ns,45629000,1092000,1079000,45834000
+"Numeric load ascending, natural ID descending",first,2,BAAB,1,cpu_ns,1089000,47186000,47781000,1093000
+"Numeric load ascending, natural ID descending",first,3,ABBA,1,cpu_ns,45504000,1082000,1088000,47370000
+"Numeric load ascending, natural ID descending",first,4,BAAB,1,cpu_ns,1086000,46735000,45961000,1088000
+"Numeric load ascending, natural ID descending",first,5,ABBA,1,cpu_ns,45776000,1081000,1071000,46051000
+"Numeric load ascending, natural ID descending",first,6,BAAB,1,cpu_ns,1086000,46277000,46084000,1086000
+"Numeric load ascending, natural ID descending",first,7,ABBA,1,cpu_ns,46597000,1090000,1084000,46085000
+"Numeric load ascending, natural ID descending",first,8,BAAB,1,cpu_ns,1088000,45246000,45059000,1080000
+"Numeric load ascending, natural ID descending",first,9,ABBA,1,cpu_ns,45144000,1081000,1074000,45541000
+"Numeric load ascending, natural ID descending",first,10,BAAB,1,cpu_ns,1093000,46400000,46999000,1114000
+"Numeric load ascending, natural ID descending",first,11,ABBA,1,cpu_ns,45632000,1099000,1077000,48636000
+"Numeric load ascending, natural ID descending",first,12,BAAB,1,cpu_ns,1151000,54828000,49261000,1129000
+"Numeric load ascending, natural ID descending",first,13,ABBA,1,cpu_ns,49684000,1096000,1074000,46606000
+"Numeric load ascending, natural ID descending",first,14,BAAB,1,cpu_ns,1087000,46007000,48281000,1087000
+"Numeric load ascending, natural ID descending",first,15,ABBA,1,cpu_ns,45868000,1087000,1073000,46051000
+"Numeric load ascending, natural ID descending",first,16,BAAB,1,cpu_ns,1090000,47065000,46373000,1084000
+"Numeric load ascending, natural ID descending",first,17,ABBA,1,cpu_ns,44888000,1083000,1085000,45864000
+"Numeric load ascending, natural ID descending",first,18,BAAB,1,cpu_ns,1089000,48157000,47344000,1081000
+"Numeric load ascending, natural ID descending",first,19,ABBA,1,cpu_ns,47441000,1087000,1072000,63409000
+"Numeric load ascending, natural ID descending",first,20,BAAB,1,cpu_ns,1098000,66689000,59477000,1094000
+"Numeric load ascending, natural ID descending",first,21,ABBA,1,cpu_ns,63086000,1077000,1069000,63178000
+"Search, text and range filters, two-key sort",first,1,ABBA,1,cpu_ns,17034000,7964000,7977000,16806000
+"Search, text and range filters, two-key sort",first,2,BAAB,1,cpu_ns,8109000,16988000,16618000,8173000
+"Search, text and range filters, two-key sort",first,3,ABBA,1,cpu_ns,16605000,8038000,8001000,16504000
+"Search, text and range filters, two-key sort",first,4,BAAB,1,cpu_ns,8156000,16529000,16402000,7844000
+"Search, text and range filters, two-key sort",first,5,ABBA,1,cpu_ns,16345000,7937000,7978000,16729000
+"Search, text and range filters, two-key sort",first,6,BAAB,1,cpu_ns,8159000,16255000,16617000,7950000
+"Search, text and range filters, two-key sort",first,7,ABBA,1,cpu_ns,16342000,8051000,8017000,16208000
+"Search, text and range filters, two-key sort",first,8,BAAB,1,cpu_ns,8117000,16406000,16292000,7888000
+"Search, text and range filters, two-key sort",first,9,ABBA,1,cpu_ns,16611000,8010000,7972000,16102000
+"Search, text and range filters, two-key sort",first,10,BAAB,1,cpu_ns,8054000,16601000,16599000,8087000
+"Search, text and range filters, two-key sort",first,11,ABBA,1,cpu_ns,16358000,7837000,7860000,16539000
+"Search, text and range filters, two-key sort",first,12,BAAB,1,cpu_ns,8097000,16505000,16369000,8136000
+"Search, text and range filters, two-key sort",first,13,ABBA,1,cpu_ns,16347000,7933000,8127000,16743000
+"Search, text and range filters, two-key sort",first,14,BAAB,1,cpu_ns,8041000,16156000,16350000,7872000
+"Search, text and range filters, two-key sort",first,15,ABBA,1,cpu_ns,16541000,8208000,7953000,16424000
+"Search, text and range filters, two-key sort",first,16,BAAB,1,cpu_ns,8080000,16524000,17513000,8106000
+"Search, text and range filters, two-key sort",first,17,ABBA,1,cpu_ns,16674000,8286000,8082000,16643000
+"Search, text and range filters, two-key sort",first,18,BAAB,1,cpu_ns,8247000,16374000,16697000,8384000
+"Search, text and range filters, two-key sort",first,19,ABBA,1,cpu_ns,16915000,8144000,7818000,16566000
+"Search, text and range filters, two-key sort",first,20,BAAB,1,cpu_ns,8074000,16570000,16539000,8157000
+"Search, text and range filters, two-key sort",first,21,ABBA,1,cpu_ns,17042000,8153000,8089000,16697000
+"Numeric sort, all 100,000 rows",first,1,ABBA,1,cpu_ns,9384000,3784000,3734000,8730000
+"Numeric sort, all 100,000 rows",first,2,BAAB,1,cpu_ns,3592000,8289000,8538000,3587000
+"Numeric sort, all 100,000 rows",first,3,ABBA,1,cpu_ns,8599000,3535000,3549000,8400000
+"Numeric sort, all 100,000 rows",first,4,BAAB,1,cpu_ns,3516000,8780000,8483000,3550000
+"Numeric sort, all 100,000 rows",first,5,ABBA,1,cpu_ns,8452000,3627000,3559000,8446000
+"Numeric sort, all 100,000 rows",first,6,BAAB,1,cpu_ns,3588000,8714000,8616000,3577000
+"Numeric sort, all 100,000 rows",first,7,ABBA,1,cpu_ns,8619000,3565000,3563000,8692000
+"Numeric sort, all 100,000 rows",first,8,BAAB,1,cpu_ns,3548000,8449000,8456000,3556000
+"Numeric sort, all 100,000 rows",first,9,ABBA,1,cpu_ns,8519000,3518000,3537000,8836000
+"Numeric sort, all 100,000 rows",first,10,BAAB,1,cpu_ns,3562000,8809000,8552000,3541000
+"Numeric sort, all 100,000 rows",first,11,ABBA,1,cpu_ns,8418000,3524000,3563000,8420000
+"Numeric sort, all 100,000 rows",first,12,BAAB,1,cpu_ns,3604000,8555000,8579000,3587000
+"Numeric sort, all 100,000 rows",first,13,ABBA,1,cpu_ns,8555000,3580000,3575000,8582000
+"Numeric sort, all 100,000 rows",first,14,BAAB,1,cpu_ns,3581000,8485000,8371000,3531000
+"Numeric sort, all 100,000 rows",first,15,ABBA,1,cpu_ns,8660000,3573000,3569000,8533000
+"Numeric sort, all 100,000 rows",first,16,BAAB,1,cpu_ns,3569000,8173000,8683000,3559000
+"Numeric sort, all 100,000 rows",first,17,ABBA,1,cpu_ns,8278000,3528000,3564000,8464000
+"Numeric sort, all 100,000 rows",first,18,BAAB,1,cpu_ns,3541000,8402000,8625000,3558000
+"Numeric sort, all 100,000 rows",first,19,ABBA,1,cpu_ns,8367000,3570000,3532000,8302000
+"Numeric sort, all 100,000 rows",first,20,BAAB,1,cpu_ns,3581000,8174000,8537000,3567000
+"Numeric sort, all 100,000 rows",first,21,ABBA,1,cpu_ns,8397000,3567000,3541000,8392000
+"Manual mode, 128 supplied rows",first,1,ABBA,128,cpu_ns,182000,179000,180000,179000
+"Manual mode, 128 supplied rows",first,2,BAAB,128,cpu_ns,183000,180000,178000,176000
+"Manual mode, 128 supplied rows",first,3,ABBA,128,cpu_ns,181000,178000,181000,179000
+"Manual mode, 128 supplied rows",first,4,BAAB,128,cpu_ns,176000,176000,176000,174000
+"Manual mode, 128 supplied rows",first,5,ABBA,128,cpu_ns,179000,180000,179000,179000
+"Manual mode, 128 supplied rows",first,6,BAAB,128,cpu_ns,179000,183000,171000,173000
+"Manual mode, 128 supplied rows",first,7,ABBA,128,cpu_ns,176000,177000,176000,177000
+"Manual mode, 128 supplied rows",first,8,BAAB,128,cpu_ns,179000,176000,175000,177000
+"Manual mode, 128 supplied rows",first,9,ABBA,128,cpu_ns,182000,179000,177000,175000
+"Manual mode, 128 supplied rows",first,10,BAAB,128,cpu_ns,178000,178000,176000,175000
+"Manual mode, 128 supplied rows",first,11,ABBA,128,cpu_ns,176000,177000,176000,177000
+"Manual mode, 128 supplied rows",first,12,BAAB,128,cpu_ns,177000,176000,176000,177000
+"Manual mode, 128 supplied rows",first,13,ABBA,128,cpu_ns,180000,179000,177000,176000
+"Manual mode, 128 supplied rows",first,14,BAAB,128,cpu_ns,175000,175000,175000,176000
+"Manual mode, 128 supplied rows",first,15,ABBA,128,cpu_ns,179000,176000,176000,177000
+"Manual mode, 128 supplied rows",first,16,BAAB,128,cpu_ns,178000,178000,177000,177000
+"Manual mode, 128 supplied rows",first,17,ABBA,128,cpu_ns,180000,178000,177000,170000
+"Manual mode, 128 supplied rows",first,18,BAAB,128,cpu_ns,171000,170000,172000,171000
+"Manual mode, 128 supplied rows",first,19,ABBA,128,cpu_ns,173000,171000,173000,170000
+"Manual mode, 128 supplied rows",first,20,BAAB,128,cpu_ns,171000,173000,171000,170000
+"Manual mode, 128 supplied rows",first,21,ABBA,128,cpu_ns,173000,171000,173000,172000
+Plain page,reversed,1,BAAB,128,cpu_ns,46000,25127000,25130000,47000
+Plain page,reversed,2,ABBA,128,cpu_ns,25055000,46000,45000,25172000
+Plain page,reversed,3,BAAB,128,cpu_ns,47000,25188000,25182000,47000
+Plain page,reversed,4,ABBA,128,cpu_ns,25082000,45000,46000,25079000
+Plain page,reversed,5,BAAB,128,cpu_ns,45000,24975000,25277000,58000
+Plain page,reversed,6,ABBA,128,cpu_ns,25145000,46000,47000,25101000
+Plain page,reversed,7,BAAB,128,cpu_ns,47000,25117000,25258000,47000
+Plain page,reversed,8,ABBA,128,cpu_ns,25131000,47000,45000,25036000
+Plain page,reversed,9,BAAB,128,cpu_ns,54000,25164000,25194000,51000
+Plain page,reversed,10,ABBA,128,cpu_ns,25544000,46000,44000,26268000
+Plain page,reversed,11,BAAB,128,cpu_ns,48000,25095000,25129000,45000
+Plain page,reversed,12,ABBA,128,cpu_ns,25058000,60000,60000,25120000
+Plain page,reversed,13,BAAB,128,cpu_ns,46000,25104000,25081000,47000
+Plain page,reversed,14,ABBA,128,cpu_ns,25087000,46000,45000,25111000
+Plain page,reversed,15,BAAB,128,cpu_ns,44000,25038000,25322000,51000
+Plain page,reversed,16,ABBA,128,cpu_ns,25112000,50000,51000,25260000
+Plain page,reversed,17,BAAB,128,cpu_ns,46000,25091000,25163000,45000
+Plain page,reversed,18,ABBA,128,cpu_ns,25258000,50000,50000,25281000
+Plain page,reversed,19,BAAB,128,cpu_ns,44000,25156000,25133000,50000
+Plain page,reversed,20,ABBA,128,cpu_ns,25273000,46000,53000,25200000
+Plain page,reversed,21,BAAB,128,cpu_ns,47000,25204000,25268000,51000
+Numeric range filter and bounds,reversed,1,BAAB,4,cpu_ns,2205000,5026000,4906000,2047000
+Numeric range filter and bounds,reversed,2,ABBA,4,cpu_ns,5041000,2076000,2074000,4842000
+Numeric range filter and bounds,reversed,3,BAAB,4,cpu_ns,2079000,4759000,4745000,2153000
+Numeric range filter and bounds,reversed,4,ABBA,4,cpu_ns,4934000,2071000,2075000,4992000
+Numeric range filter and bounds,reversed,5,BAAB,4,cpu_ns,2020000,5122000,5116000,2168000
+Numeric range filter and bounds,reversed,6,ABBA,4,cpu_ns,4991000,2107000,2097000,4894000
+Numeric range filter and bounds,reversed,7,BAAB,4,cpu_ns,2048000,5166000,4947000,1990000
+Numeric range filter and bounds,reversed,8,ABBA,4,cpu_ns,5089000,2159000,2135000,5015000
+Numeric range filter and bounds,reversed,9,BAAB,4,cpu_ns,2006000,4959000,5012000,2076000
+Numeric range filter and bounds,reversed,10,ABBA,4,cpu_ns,5069000,2113000,2116000,5085000
+Numeric range filter and bounds,reversed,11,BAAB,4,cpu_ns,2105000,5078000,5144000,2182000
+Numeric range filter and bounds,reversed,12,ABBA,4,cpu_ns,5249000,2122000,2116000,5132000
+Numeric range filter and bounds,reversed,13,BAAB,4,cpu_ns,2123000,5247000,5254000,2161000
+Numeric range filter and bounds,reversed,14,ABBA,4,cpu_ns,5115000,2081000,2066000,5050000
+Numeric range filter and bounds,reversed,15,BAAB,4,cpu_ns,2206000,5087000,5134000,2028000
+Numeric range filter and bounds,reversed,16,ABBA,4,cpu_ns,5022000,2016000,2008000,5004000
+Numeric range filter and bounds,reversed,17,BAAB,4,cpu_ns,1960000,5055000,4957000,2117000
+Numeric range filter and bounds,reversed,18,ABBA,4,cpu_ns,4792000,2104000,2078000,4990000
+Numeric range filter and bounds,reversed,19,BAAB,4,cpu_ns,2027000,5178000,5169000,2036000
+Numeric range filter and bounds,reversed,20,ABBA,4,cpu_ns,5140000,2018000,2014000,5087000
+Numeric range filter and bounds,reversed,21,BAAB,4,cpu_ns,1982000,5115000,4835000,2051000
+Eight range filters and facet bounds,reversed,1,BAAB,1,cpu_ns,3926000,79517000,75632000,3865000
+Eight range filters and facet bounds,reversed,2,ABBA,1,cpu_ns,77869000,3862000,3914000,78896000
+Eight range filters and facet bounds,reversed,3,BAAB,1,cpu_ns,3858000,78035000,79870000,4263000
+Eight range filters and facet bounds,reversed,4,ABBA,1,cpu_ns,73352000,3881000,3937000,71084000
+Eight range filters and facet bounds,reversed,5,BAAB,1,cpu_ns,3877000,75350000,72423000,3870000
+Eight range filters and facet bounds,reversed,6,ABBA,1,cpu_ns,75145000,3856000,3870000,72402000
+Eight range filters and facet bounds,reversed,7,BAAB,1,cpu_ns,3890000,72479000,74898000,3895000
+Eight range filters and facet bounds,reversed,8,ABBA,1,cpu_ns,76041000,3859000,3874000,77571000
+Eight range filters and facet bounds,reversed,9,BAAB,1,cpu_ns,3881000,77954000,75555000,3831000
+Eight range filters and facet bounds,reversed,10,ABBA,1,cpu_ns,76767000,3886000,3869000,77960000
+Eight range filters and facet bounds,reversed,11,BAAB,1,cpu_ns,3928000,73779000,76164000,3854000
+Eight range filters and facet bounds,reversed,12,ABBA,1,cpu_ns,76010000,3834000,3867000,75163000
+Eight range filters and facet bounds,reversed,13,BAAB,1,cpu_ns,3867000,74290000,75706000,3883000
+Eight range filters and facet bounds,reversed,14,ABBA,1,cpu_ns,72710000,3883000,3879000,74566000
+Eight range filters and facet bounds,reversed,15,BAAB,1,cpu_ns,3877000,76545000,77125000,3865000
+Eight range filters and facet bounds,reversed,16,ABBA,1,cpu_ns,75346000,3890000,3886000,74995000
+Eight range filters and facet bounds,reversed,17,BAAB,1,cpu_ns,3864000,74668000,74429000,3878000
+Eight range filters and facet bounds,reversed,18,ABBA,1,cpu_ns,74007000,3854000,3858000,76786000
+Eight range filters and facet bounds,reversed,19,BAAB,1,cpu_ns,3864000,74137000,73899000,3918000
+Eight range filters and facet bounds,reversed,20,ABBA,1,cpu_ns,76179000,3872000,3883000,74394000
+Eight range filters and facet bounds,reversed,21,BAAB,1,cpu_ns,3888000,73530000,87394000,3883000
+Unicode search and text filter,reversed,1,BAAB,1,cpu_ns,8058000,10631000,10669000,7928000
+Unicode search and text filter,reversed,2,ABBA,1,cpu_ns,11017000,8041000,7892000,10622000
+Unicode search and text filter,reversed,3,BAAB,1,cpu_ns,7830000,10775000,10759000,7759000
+Unicode search and text filter,reversed,4,ABBA,1,cpu_ns,11302000,8019000,7874000,10691000
+Unicode search and text filter,reversed,5,BAAB,1,cpu_ns,7923000,11007000,11014000,8052000
+Unicode search and text filter,reversed,6,ABBA,1,cpu_ns,10736000,8016000,7996000,11037000
+Unicode search and text filter,reversed,7,BAAB,1,cpu_ns,7990000,11081000,10671000,7832000
+Unicode search and text filter,reversed,8,ABBA,1,cpu_ns,10640000,7906000,7925000,10530000
+Unicode search and text filter,reversed,9,BAAB,1,cpu_ns,8042000,10876000,10979000,7974000
+Unicode search and text filter,reversed,10,ABBA,1,cpu_ns,11303000,7992000,7970000,10648000
+Unicode search and text filter,reversed,11,BAAB,1,cpu_ns,8195000,10728000,10598000,7925000
+Unicode search and text filter,reversed,12,ABBA,1,cpu_ns,10964000,7950000,7836000,10671000
+Unicode search and text filter,reversed,13,BAAB,1,cpu_ns,7872000,10603000,10534000,7784000
+Unicode search and text filter,reversed,14,ABBA,1,cpu_ns,10478000,7813000,8072000,10567000
+Unicode search and text filter,reversed,15,BAAB,1,cpu_ns,7877000,10612000,10865000,7865000
+Unicode search and text filter,reversed,16,ABBA,1,cpu_ns,11027000,8235000,7845000,10505000
+Unicode search and text filter,reversed,17,BAAB,1,cpu_ns,7902000,10701000,10884000,7908000
+Unicode search and text filter,reversed,18,ABBA,1,cpu_ns,10622000,8043000,7788000,10727000
+Unicode search and text filter,reversed,19,BAAB,1,cpu_ns,7842000,10429000,10861000,7996000
+Unicode search and text filter,reversed,20,ABBA,1,cpu_ns,11021000,7812000,7849000,10612000
+Unicode search and text filter,reversed,21,BAAB,1,cpu_ns,7796000,11018000,10604000,7867000
+"Numeric sort, one page",reversed,1,BAAB,1,cpu_ns,948000,7204000,7266000,992000
+"Numeric sort, one page",reversed,2,ABBA,1,cpu_ns,6998000,995000,994000,7216000
+"Numeric sort, one page",reversed,3,BAAB,1,cpu_ns,929000,7009000,6953000,992000
+"Numeric sort, one page",reversed,4,ABBA,1,cpu_ns,6946000,924000,928000,7047000
+"Numeric sort, one page",reversed,5,BAAB,1,cpu_ns,949000,7514000,7647000,1049000
+"Numeric sort, one page",reversed,6,ABBA,1,cpu_ns,7670000,1022000,1024000,8261000
+"Numeric sort, one page",reversed,7,BAAB,1,cpu_ns,1031000,7918000,7310000,962000
+"Numeric sort, one page",reversed,8,ABBA,1,cpu_ns,7252000,948000,940000,7256000
+"Numeric sort, one page",reversed,9,BAAB,1,cpu_ns,992000,7263000,6848000,949000
+"Numeric sort, one page",reversed,10,ABBA,1,cpu_ns,7575000,1011000,1001000,8247000
+"Numeric sort, one page",reversed,11,BAAB,1,cpu_ns,1013000,6937000,9804000,1022000
+"Numeric sort, one page",reversed,12,ABBA,1,cpu_ns,8744000,1002000,985000,8377000
+"Numeric sort, one page",reversed,13,BAAB,1,cpu_ns,1003000,8168000,6872000,954000
+"Numeric sort, one page",reversed,14,ABBA,1,cpu_ns,6830000,996000,988000,7246000
+"Numeric sort, one page",reversed,15,BAAB,1,cpu_ns,945000,7318000,9092000,946000
+"Numeric sort, one page",reversed,16,ABBA,1,cpu_ns,6977000,988000,983000,7770000
+"Numeric sort, one page",reversed,17,BAAB,1,cpu_ns,975000,6871000,6839000,942000
+"Numeric sort, one page",reversed,18,ABBA,1,cpu_ns,7963000,994000,986000,9524000
+"Numeric sort, one page",reversed,19,BAAB,1,cpu_ns,989000,7250000,7275000,931000
+"Numeric sort, one page",reversed,20,ABBA,1,cpu_ns,7278000,925000,950000,9169000
+"Numeric sort, one page",reversed,21,BAAB,1,cpu_ns,945000,7197000,6866000,985000
+"Numeric load ascending, natural ID descending",reversed,1,BAAB,1,cpu_ns,1076000,46202000,46280000,1189000
+"Numeric load ascending, natural ID descending",reversed,2,ABBA,1,cpu_ns,46448000,1088000,1076000,46916000
+"Numeric load ascending, natural ID descending",reversed,3,BAAB,1,cpu_ns,1217000,46530000,44814000,1195000
+"Numeric load ascending, natural ID descending",reversed,4,ABBA,1,cpu_ns,44824000,1180000,1172000,45288000
+"Numeric load ascending, natural ID descending",reversed,5,BAAB,1,cpu_ns,1182000,45114000,44520000,1185000
+"Numeric load ascending, natural ID descending",reversed,6,ABBA,1,cpu_ns,44700000,1099000,1090000,44899000
+"Numeric load ascending, natural ID descending",reversed,7,BAAB,1,cpu_ns,1092000,45019000,44611000,1187000
+"Numeric load ascending, natural ID descending",reversed,8,ABBA,1,cpu_ns,44529000,1160000,1091000,44823000
+"Numeric load ascending, natural ID descending",reversed,9,BAAB,1,cpu_ns,1188000,48685000,51383000,1161000
+"Numeric load ascending, natural ID descending",reversed,10,ABBA,1,cpu_ns,57822000,1185000,1169000,48741000
+"Numeric load ascending, natural ID descending",reversed,11,BAAB,1,cpu_ns,1200000,47838000,47177000,1146000
+"Numeric load ascending, natural ID descending",reversed,12,ABBA,1,cpu_ns,45199000,1165000,1085000,44498000
+"Numeric load ascending, natural ID descending",reversed,13,BAAB,1,cpu_ns,1182000,45408000,44498000,1106000
+"Numeric load ascending, natural ID descending",reversed,14,ABBA,1,cpu_ns,44566000,1122000,1084000,44646000
+"Numeric load ascending, natural ID descending",reversed,15,BAAB,1,cpu_ns,1087000,44551000,44856000,1183000
+"Numeric load ascending, natural ID descending",reversed,16,ABBA,1,cpu_ns,44474000,1093000,1177000,44675000
+"Numeric load ascending, natural ID descending",reversed,17,BAAB,1,cpu_ns,1185000,44357000,44423000,1176000
+"Numeric load ascending, natural ID descending",reversed,18,ABBA,1,cpu_ns,44864000,1173000,1170000,44528000
+"Numeric load ascending, natural ID descending",reversed,19,BAAB,1,cpu_ns,1173000,44618000,44393000,1172000
+"Numeric load ascending, natural ID descending",reversed,20,ABBA,1,cpu_ns,44671000,1184000,1169000,46888000
+"Numeric load ascending, natural ID descending",reversed,21,BAAB,1,cpu_ns,1138000,47232000,46761000,1194000
+"Search, text and range filters, two-key sort",reversed,1,BAAB,1,cpu_ns,7677000,15832000,15717000,7911000
+"Search, text and range filters, two-key sort",reversed,2,ABBA,1,cpu_ns,16455000,7855000,7934000,15922000
+"Search, text and range filters, two-key sort",reversed,3,BAAB,1,cpu_ns,8016000,16262000,16312000,7799000
+"Search, text and range filters, two-key sort",reversed,4,ABBA,1,cpu_ns,16181000,7933000,7946000,16135000
+"Search, text and range filters, two-key sort",reversed,5,BAAB,1,cpu_ns,7868000,16544000,15733000,7894000
+"Search, text and range filters, two-key sort",reversed,6,ABBA,1,cpu_ns,16114000,7650000,7349000,15870000
+"Search, text and range filters, two-key sort",reversed,7,BAAB,1,cpu_ns,7978000,16287000,15958000,7999000
+"Search, text and range filters, two-key sort",reversed,8,ABBA,1,cpu_ns,16060000,7693000,7638000,15893000
+"Search, text and range filters, two-key sort",reversed,9,BAAB,1,cpu_ns,7747000,16444000,15824000,7683000
+"Search, text and range filters, two-key sort",reversed,10,ABBA,1,cpu_ns,16461000,7941000,7846000,15761000
+"Search, text and range filters, two-key sort",reversed,11,BAAB,1,cpu_ns,7872000,16042000,15588000,7819000
+"Search, text and range filters, two-key sort",reversed,12,ABBA,1,cpu_ns,16153000,7850000,7922000,15368000
+"Search, text and range filters, two-key sort",reversed,13,BAAB,1,cpu_ns,7751000,16405000,16394000,7643000
+"Search, text and range filters, two-key sort",reversed,14,ABBA,1,cpu_ns,15818000,7475000,7384000,16009000
+"Search, text and range filters, two-key sort",reversed,15,BAAB,1,cpu_ns,7879000,16270000,16316000,7883000
+"Search, text and range filters, two-key sort",reversed,16,ABBA,1,cpu_ns,15984000,7664000,7875000,16034000
+"Search, text and range filters, two-key sort",reversed,17,BAAB,1,cpu_ns,7699000,15841000,16186000,7786000
+"Search, text and range filters, two-key sort",reversed,18,ABBA,1,cpu_ns,15919000,7860000,7749000,16120000
+"Search, text and range filters, two-key sort",reversed,19,BAAB,1,cpu_ns,7951000,15751000,16962000,7533000
+"Search, text and range filters, two-key sort",reversed,20,ABBA,1,cpu_ns,16434000,8579000,8498000,17378000
+"Search, text and range filters, two-key sort",reversed,21,BAAB,1,cpu_ns,7957000,16394000,16404000,7750000
+"Numeric sort, all 100,000 rows",reversed,1,BAAB,1,cpu_ns,3694000,8694000,8754000,3620000
+"Numeric sort, all 100,000 rows",reversed,2,ABBA,1,cpu_ns,9004000,3529000,3464000,8225000
+"Numeric sort, all 100,000 rows",reversed,3,BAAB,1,cpu_ns,3551000,8308000,8769000,3563000
+"Numeric sort, all 100,000 rows",reversed,4,ABBA,1,cpu_ns,8377000,3545000,3564000,8379000
+"Numeric sort, all 100,000 rows",reversed,5,BAAB,1,cpu_ns,3588000,8769000,8642000,3521000
+"Numeric sort, all 100,000 rows",reversed,6,ABBA,1,cpu_ns,8488000,3565000,3587000,8393000
+"Numeric sort, all 100,000 rows",reversed,7,BAAB,1,cpu_ns,3578000,8283000,8619000,3506000
+"Numeric sort, all 100,000 rows",reversed,8,ABBA,1,cpu_ns,8254000,3542000,3540000,8263000
+"Numeric sort, all 100,000 rows",reversed,9,BAAB,1,cpu_ns,3551000,8227000,8242000,3552000
+"Numeric sort, all 100,000 rows",reversed,10,ABBA,1,cpu_ns,8340000,3552000,3544000,8171000
+"Numeric sort, all 100,000 rows",reversed,11,BAAB,1,cpu_ns,3497000,8483000,8147000,3516000
+"Numeric sort, all 100,000 rows",reversed,12,ABBA,1,cpu_ns,8441000,3513000,3518000,8218000
+"Numeric sort, all 100,000 rows",reversed,13,BAAB,1,cpu_ns,3545000,8532000,8523000,3504000
+"Numeric sort, all 100,000 rows",reversed,14,ABBA,1,cpu_ns,8688000,3563000,3509000,8598000
+"Numeric sort, all 100,000 rows",reversed,15,BAAB,1,cpu_ns,3542000,8513000,8728000,3505000
+"Numeric sort, all 100,000 rows",reversed,16,ABBA,1,cpu_ns,8184000,3535000,3585000,8143000
+"Numeric sort, all 100,000 rows",reversed,17,BAAB,1,cpu_ns,3520000,8174000,8169000,3554000
+"Numeric sort, all 100,000 rows",reversed,18,ABBA,1,cpu_ns,8637000,3573000,3548000,8175000
+"Numeric sort, all 100,000 rows",reversed,19,BAAB,1,cpu_ns,3507000,8585000,8217000,3520000
+"Numeric sort, all 100,000 rows",reversed,20,ABBA,1,cpu_ns,8446000,3512000,3496000,8100000
+"Numeric sort, all 100,000 rows",reversed,21,BAAB,1,cpu_ns,3506000,8401000,8403000,3542000
+"Manual mode, 128 supplied rows",reversed,1,BAAB,128,cpu_ns,174000,172000,172000,171000
+"Manual mode, 128 supplied rows",reversed,2,ABBA,128,cpu_ns,174000,172000,175000,174000
+"Manual mode, 128 supplied rows",reversed,3,BAAB,128,cpu_ns,173000,171000,174000,170000
+"Manual mode, 128 supplied rows",reversed,4,ABBA,128,cpu_ns,173000,171000,177000,175000
+"Manual mode, 128 supplied rows",reversed,5,BAAB,128,cpu_ns,172000,173000,173000,173000
+"Manual mode, 128 supplied rows",reversed,6,ABBA,128,cpu_ns,175000,172000,172000,172000
+"Manual mode, 128 supplied rows",reversed,7,BAAB,128,cpu_ns,172000,175000,176000,173000
+"Manual mode, 128 supplied rows",reversed,8,ABBA,128,cpu_ns,175000,175000,174000,175000
+"Manual mode, 128 supplied rows",reversed,9,BAAB,128,cpu_ns,176000,174000,171000,171000
+"Manual mode, 128 supplied rows",reversed,10,ABBA,128,cpu_ns,169000,169000,170000,168000
+"Manual mode, 128 supplied rows",reversed,11,BAAB,128,cpu_ns,167000,166000,167000,167000
+"Manual mode, 128 supplied rows",reversed,12,ABBA,128,cpu_ns,170000,170000,171000,171000
+"Manual mode, 128 supplied rows",reversed,13,BAAB,128,cpu_ns,172000,174000,171000,171000
+"Manual mode, 128 supplied rows",reversed,14,ABBA,128,cpu_ns,172000,171000,172000,172000
+"Manual mode, 128 supplied rows",reversed,15,BAAB,128,cpu_ns,171000,170000,170000,172000
+"Manual mode, 128 supplied rows",reversed,16,ABBA,128,cpu_ns,171000,173000,172000,172000
+"Manual mode, 128 supplied rows",reversed,17,BAAB,128,cpu_ns,171000,171000,175000,171000
+"Manual mode, 128 supplied rows",reversed,18,ABBA,128,cpu_ns,171000,171000,172000,171000
+"Manual mode, 128 supplied rows",reversed,19,BAAB,128,cpu_ns,179000,177000,177000,177000
+"Manual mode, 128 supplied rows",reversed,20,ABBA,128,cpu_ns,175000,176000,175000,176000
+"Manual mode, 128 supplied rows",reversed,21,BAAB,128,cpu_ns,178000,179000,179000,183000
+Plain page,allocations,1,ABBA,1,requests,44,27,27,44
+Plain page,allocations,2,BAAB,1,requests,27,44,44,27
+Plain page,allocations,3,ABBA,1,requests,44,27,27,44
+Numeric range filter and bounds,allocations,1,ABBA,1,requests,44,34,34,44
+Numeric range filter and bounds,allocations,2,BAAB,1,requests,34,44,44,34
+Numeric range filter and bounds,allocations,3,ABBA,1,requests,44,34,34,44
+Eight range filters and facet bounds,allocations,1,ABBA,1,requests,52,43,43,52
+Eight range filters and facet bounds,allocations,2,BAAB,1,requests,43,52,52,43
+Eight range filters and facet bounds,allocations,3,ABBA,1,requests,52,43,43,52
+Unicode search and text filter,allocations,1,ABBA,1,requests,330041,200033,200033,330041
+Unicode search and text filter,allocations,2,BAAB,1,requests,200033,330041,330041,200033
+Unicode search and text filter,allocations,3,ABBA,1,requests,330041,200033,200033,330041
+"Numeric sort, one page",allocations,1,ABBA,1,requests,46,29,29,46
+"Numeric sort, one page",allocations,2,BAAB,1,requests,29,46,46,29
+"Numeric sort, one page",allocations,3,ABBA,1,requests,46,29,29,46
+"Numeric load ascending, natural ID descending",allocations,1,ABBA,1,requests,2476372,1022,1022,2476372
+"Numeric load ascending, natural ID descending",allocations,2,BAAB,1,requests,1022,2476372,2476372,1022
+"Numeric load ascending, natural ID descending",allocations,3,ABBA,1,requests,2476372,1022,1022,2476372
+"Search, text and range filters, two-key sort",allocations,1,ABBA,1,requests,664135,200149,200149,664135
+"Search, text and range filters, two-key sort",allocations,2,BAAB,1,requests,200149,664135,664135,200149
+"Search, text and range filters, two-key sort",allocations,3,ABBA,1,requests,664135,200149,200149,664135
+"Numeric sort, all 100,000 rows",allocations,1,ABBA,1,requests,100020,100004,100004,100020
+"Numeric sort, all 100,000 rows",allocations,2,BAAB,1,requests,100004,100020,100020,100004
+"Numeric sort, all 100,000 rows",allocations,3,ABBA,1,requests,100020,100004,100004,100020
+"Manual mode, 128 supplied rows",allocations,1,ABBA,1,requests,130,130,130,130
+"Manual mode, 128 supplied rows",allocations,2,BAAB,1,requests,130,130,130,130
+"Manual mode, 128 supplied rows",allocations,3,ABBA,1,requests,130,130,130,130
